@@ -100,8 +100,12 @@
         return !item.run_id;
     }
 
+    // Stand der Kachel aus dem Kopf (die SD-API liefert kein board_stage): erledigt mit dem Abschluss, in Bearbeitung
+    // ab der ersten Entscheidung, sonst offen.
     function stageOf(item) {
-        return isPlanned(item) ? "planned" : item.board_stage;
+        if (isPlanned(item)) return "planned";
+        if (item.status === "COMPLETED") return "done";
+        return item.started_at || (item.progress?.decided || 0) > 0 ? "progress" : "open";
     }
 
     function openFor(item) {
@@ -212,7 +216,7 @@
         if (isPlanned(item)) return false;
         if (quick === "overdue") return Boolean(item.overdue);
         if (quick === "action") return needsMe(item);
-        return item.board_stage === quick;
+        return stageOf(item) === quick;
     }
 
     function quickCounts(runs, view) {
@@ -224,7 +228,7 @@
         if (isPlanned(item)) return 5;
         if (item.overdue) return 0;
         if (needsMe(item)) return 1;
-        return { open: 2, progress: 3, done: 4 }[item.board_stage] ?? 4;
+        return { open: 2, progress: 3, done: 4 }[stageOf(item)] ?? 4;
     }
 
     function compareItems(a, b) {

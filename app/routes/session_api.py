@@ -68,6 +68,7 @@ async def api_session_authz_refresh(request: Request, authz=Depends(require_logi
     try:
         sofa_me = await api_client.get_sofa_me(authz.user_id)
         permissions["task_count"] = (sofa_me or {}).get("task_count") or 0
+        permissions["control_count"] = (sofa_me or {}).get("control_count") or 0
         refreshed = True
     except Exception:
         refreshed = False

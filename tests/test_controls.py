@@ -8,6 +8,7 @@ from datetime import datetime
 from pathlib import Path
 from unittest.mock import patch
 
+import httpx
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -26,7 +27,7 @@ NOW = datetime(2026, 11, 18, 10, 30, tzinfo=mock.BERLIN)
 # docs/backend-request-control-system.md.
 CONTRACT_HEAD = {
     "run_id", "display_id", "control_type", "title", "subject", "reviewer_role", "my_capacity", "period",
-    "status", "board_stage", "created_at", "due_at", "overdue", "progress",
+    "status", "created_at", "due_at", "overdue", "progress",
 }
 WISH_HEAD = {"trigger_kind", "started_at", "contributors", "completed", "config_gap", "escalated_at"}
 PROGRESS = {"required", "decided", "findings_open", "self_blocked", "findings", "deviations", "no_decider"}
@@ -60,7 +61,6 @@ class ControlsMockTests(unittest.TestCase):
                 self.assertEqual(set(head), CONTRACT_HEAD | WISH_HEAD)
                 self.assertEqual(set(head["progress"]), PROGRESS)
                 self.assertIn(head["status"], {"AWAITING_UPLOAD", "OPEN", "COMPLETED"})
-                self.assertEqual(head["board_stage"] == "done", head["status"] == "COMPLETED")
                 self.assertLessEqual(head["progress"]["decided"], head["progress"]["required"])
                 if head["status"] == "COMPLETED":
                     self.assertTrue(head["contributors"])
@@ -480,7 +480,9 @@ class ControlRoleMockTests(unittest.TestCase):
         content = next(i for i in items if i["item_kind"] == "CONTENT")["payload"]
         self.assertEqual([c["action"] for c in content["changes"]], ["REMOVED", "ADDED", "REQUIREMENT_CHANGED"])
         changed = content["changes"][2]
-        self.assertEqual((changed["old_requirement"], changed["resource"]["requirement"]), ("REQUIRED", "DEFERRED"), "9.0")
+        self.assertEqual((changed["old_requirement"], changed["requirement"]), ("REQUIRED", "DEFERRED"), "9.0")
+        self.assertNotIn("requirement", changed["resource"], "wie die echte Antwort")
+        self.assertTrue({r["type"] for r in content["package"]} <= {"ACC", "GRP", "LIC", "MISC", "QUEUE"})
         self.assertEqual(content["role"]["type"], "SKILL")
         self.assertTrue({r["provisioning"] for r in content["package"]} <= {"BOT", "INTERNAL", "EXTERNAL", "EVENT"})
         self.assertTrue(all(d["resource"]["id"] != changed["resource"]["id"] for d in content["drift_summary"]),
@@ -730,7 +732,7 @@ class ControlsMockRouterTests(unittest.TestCase):
         self.assertEqual(created.status_code, 201)
         head = created.json()
         self.assertEqual(head["trigger_kind"], "MANUAL")
-        self.assertEqual(head["board_stage"], "open")
+        self.assertEqual((head["status"], head["started_at"]), ("OPEN", None))
         again = self.client.post("/api/controls-mock/runs", params={"scenario": "admin"}, json=body)
         self.assertEqual(again.json()["detail"]["code"], "run_exists")
         system = self.client.post("/api/controls-mock/runs", params={"scenario": "admin"},
@@ -930,7 +932,7 @@ class ControlsPageTests(unittest.TestCase):
         self.assertIn('id="nav-admin"', html)
         count = mock.action_count("akademie")
         self.assertGreater(count, 0)
-        self.assertIn(f'<span class="nav-badge" data-controls-count-badge>{count}</span>', html)
+        self.assertIn(f'<span class="nav-badge" data-controls-count-badge data-mock>{count}</span>', html)
 
     def test_control_window_only_as_mock(self):
         with patch.dict(os.environ, {"APP_ENV": "production"}):
@@ -964,6 +966,93 @@ class ControlsPageTests(unittest.TestCase):
         html = self.client.get("/").text
         self.assertNotIn('data-nav-target="controls"', html)
         self.assertNotIn("data-controls-count-badge", html)
+
+
+
+class ControlsLiveTests(unittest.TestCase):
+    """Echte SD-API (Plan 9.0): BFF /api/controls und die Seiten ohne ?mock=, solange controls_live() gilt."""
+
+    def setUp(self):
+        self.client = TestClient(app)
+        self.env = patch.dict(os.environ, {"APP_ENV": "development"})
+        self.env.start()
+        self.addCleanup(self.env.stop)
+
+    def sign_in(self, *permissions, reviewer=False):
+        me = sign_in(self, self.client, *permissions, user_id=9606)
+        me.return_value["permissions"]["control_reviewer"] = reviewer
+        return me
+
+    def page_data(self, html, element_id):
+        return json.loads(html.split(f'id="{element_id}">', 1)[1].split("</script>", 1)[0])
+
+    def test_overview_for_reviewers_and_overview_right_only(self):
+        self.sign_in()
+        self.assertEqual(self.client.get("/iks", follow_redirects=False).headers["location"], "/reports/iks")
+        self.assertNotIn('data-nav-target="iks"', self.client.get("/").text)
+        self.sign_in(reviewer=True)
+        html = self.client.get("/iks").text
+        self.assertEqual(self.page_data(html, "controls-page-data"),
+                         {"mock": None, "can_view_all": False, "can_admin": False, "has_config": False})
+        admin = html.split('id="admin-subnav"', 1)[1].split("</div>", 1)[0]
+        self.assertIn('href="/iks" role="menuitem" class="subnav-item" data-nav-target="iks"', admin)
+        self.sign_in("SOFA-PAGE-CTRL", "SOFA-FN-CTRL-ADMIN")
+        page = self.page_data(self.client.get("/iks").text, "controls-page-data")
+        self.assertEqual((page["can_view_all"], page["can_admin"]), (True, True))
+        with patch.dict(os.environ, {"APP_ENV": "production"}):
+            self.assertEqual(self.client.get("/iks", follow_redirects=False).headers["location"], "/reports/iks")
+            self.assertNotIn('href="/iks" role="menuitem"', self.client.get("/").text)
+
+    def test_counters_come_from_the_poll(self):
+        """Sitzungs-Contract 4.2: Zaehler nur aus /sofa/me im Poll; das Badge steht versteckt bereit."""
+        self.sign_in(reviewer=True)
+        html = self.client.get("/").text
+        self.assertIn('<span class="nav-badge" data-controls-count-badge hidden>0</span>', html)
+
+        async def sofa_me(user_id):
+            return {"task_count": 3, "control_count": 2}
+
+        with patch("app.routes.session_api.api_client.get_sofa_me", sofa_me):
+            data = self.client.get("/api/session/authz").json()
+        self.assertEqual((data["authz"]["task_count"], data["authz"]["control_count"], data["refreshed"]), (3, 2, True))
+
+    def test_matrix_waits_for_b2(self):
+        self.sign_in("SOFA-PAGE-CTRL")
+        self.assertEqual(self.client.get("/iks/config", follow_redirects=False).headers["location"], "/iks")
+
+    def test_control_window_takes_the_type_from_the_run(self):
+        self.sign_in(reviewer=True)
+        calls = []
+
+        async def request(method, path, user_id, **kwargs):
+            calls.append((method, path, user_id))
+            return {"run_id": 12, "control_type": "PROCESS"}
+
+        with patch("app.routes.pages.api_client.controls_request", request):
+            html = self.client.get("/iks/12").text
+        page = self.page_data(html, "control-run-data")
+        self.assertEqual((page["run_id"], page["control_type"], page["mock"], page["me"]["id"]), (12, "PROCESS", None, 9606))
+        self.assertEqual(calls, [("GET", "/runs/12", 9606)])
+
+    def test_bff_forwards_with_the_session_user_and_passes_errors_through(self):
+        self.sign_in(reviewer=True)
+        calls = []
+
+        async def request(method, path, user_id, *, params=None, payload=None):
+            calls.append((method, path, user_id, params, payload))
+            if method == "POST":
+                response = httpx.Response(422, json={"detail": {"code": "config_incomplete", "message": "x"}},
+                                          request=httpx.Request("POST", "http://api/sofa/controls/runs"))
+                raise httpx.HTTPStatusError("422", request=response.request, response=response)
+            return {"items": [], "planned": []}
+
+        with patch("app.routes.controls.api_client.controls_request", request):
+            listed = self.client.get("/api/controls/runs", params={"from": "2026-01-01", "x": "1"})
+            failed = self.client.post("/api/controls/runs", json={"control_type": "ROLE", "subject_id": 3})
+        self.assertEqual((listed.status_code, listed.json()), (200, {"items": [], "planned": []}))
+        self.assertEqual((failed.status_code, failed.json()["detail"]["code"]), (422, "config_incomplete"))
+        self.assertEqual(calls[0], ("GET", "/runs", 9606, {"from": "2026-01-01"}, None), "nur from/to, Akteur aus der Sitzung")
+        self.assertEqual(calls[1][4], {"control_type": "ROLE", "subject_id": 3})
 
 
 if __name__ == "__main__":

@@ -39,6 +39,10 @@ class AuthorizationContext:
     has_all_backlog_access: bool
     raw_user: dict[str, Any]
     task_count: int = 0
+    # Haelt die Person eine Pruef- oder Vertretungsrolle des Kontrollsystems (permissions aus /users/me, Plan 9.0)?
+    control_reviewer: bool = False
+    # Zaehler kommen nur aus dem Poll ueber /sofa/me (Sitzungs-Contract 4.2): task_count, control_count (SD-API B4).
+    control_count: int = 0
 
     def has_permission(self, sofa_identifier: str) -> bool:
         if sofa_identifier in self.permissions:
@@ -82,6 +86,10 @@ def build_authorization_context_from_user(
         task_count = int(perms.get("task_count") or 0)
     except (TypeError, ValueError):
         task_count = 0
+    try:
+        control_count = int(perms.get("control_count") or 0)
+    except (TypeError, ValueError):
+        control_count = 0
 
     return AuthorizationContext(
         user_id=user.get("user_id"),
@@ -92,6 +100,8 @@ def build_authorization_context_from_user(
         has_all_backlog_access=has_all_backlog_access,
         raw_user=user,
         task_count=task_count,
+        control_reviewer=bool(perms.get("control_reviewer")),
+        control_count=control_count,
     )
 
 
@@ -210,6 +220,7 @@ def get_authz_payload_for_template(authz: AuthorizationContext | None) -> dict[s
             "has_admin_access": False,
             "has_all_backlog_access": False,
             "task_count": 0,
+            "control_count": 0,
         }
 
     return {
@@ -218,4 +229,5 @@ def get_authz_payload_for_template(authz: AuthorizationContext | None) -> dict[s
         "has_admin_access": authz.has_admin_access(),
         "has_all_backlog_access": authz.has_all_backlog_access,
         "task_count": authz.task_count,
+        "control_count": authz.control_count,
     }

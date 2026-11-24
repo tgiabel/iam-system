@@ -38,24 +38,25 @@ PARENTS = {2: 1, 3: 2, 4: 3, 5: 3, 6: 3, 7: 1, 8: 1, 9: 8, 10: 8, 13: 1, 30: 2, 
 SYSTEM_CODES = {"Verzeichnisdienst": "VZD", "Mail & Office": "MSO", "Telefonie": "TEL", "Planung": "PLN",
                 "Wissensdatenbank": "WIKI", "Kundenportal": "KPT", "Abrechnung": "ABR", "SOFA": "SOFA"}
 
-# Eigenes Paket je Rolle: Ressource, System, Typ (ACC Konto, PERM Recht, GROUP Gruppe, SKILL), Bearbeitung
+# Eigenes Paket je Rolle: Ressource, System, Typ (Slug aus resource_types: global ACC, GRP, LIC, MISC; je System
+# eigene wie QUEUE), Bearbeitung
 # (BOT, INTERNAL, EXTERNAL, EVENT wie resources.handling_type). Nachgelagert (DEFERRED) sind im Mock die Ressourcen der
 # Wissensdatenbank, alles andere ist REQUIRED.
 OWN_PACKAGE = {
     1: (("Konto", "Verzeichnisdienst", "ACC", "BOT"), ("Postfach", "Mail & Office", "ACC", "BOT"),
-        ("Leser", "Wissensdatenbank", "PERM", "BOT")),
-    2: (("Laufwerk Backoffice", "Verzeichnisdienst", "GROUP", "BOT"), ("Zugang", "Planung", "ACC", "INTERNAL")),
-    3: (("Berichte", "Planung", "PERM", "INTERNAL"), ("Freigaben", "Kundenportal", "PERM", "INTERNAL"),
-        ("Kontrollen", "SOFA", "PERM", "BOT")),
-    4: (("Leitstand", "Telefonie", "PERM", "INTERNAL"), ("Schichtplanung", "Planung", "PERM", "INTERNAL")),
-    5: (("Schulungsplanung", "SOFA", "PERM", "BOT"), ("Redaktion", "Wissensdatenbank", "PERM", "INTERNAL")),
-    6: (("Zugang", "Abrechnung", "ACC", "EXTERNAL"), ("Personalordner", "Verzeichnisdienst", "GROUP", "BOT")),
+        ("Leser", "Wissensdatenbank", "MISC", "BOT")),
+    2: (("Laufwerk Backoffice", "Verzeichnisdienst", "GRP", "BOT"), ("Zugang", "Planung", "ACC", "INTERNAL")),
+    3: (("Berichte", "Planung", "MISC", "INTERNAL"), ("Freigaben", "Kundenportal", "MISC", "INTERNAL"),
+        ("Kontrollen", "SOFA", "MISC", "BOT")),
+    4: (("Leitstand", "Telefonie", "MISC", "INTERNAL"), ("Schichtplanung", "Planung", "MISC", "INTERNAL")),
+    5: (("Schulungsplanung", "SOFA", "MISC", "BOT"), ("Redaktion", "Wissensdatenbank", "MISC", "INTERNAL")),
+    6: (("Zugang", "Abrechnung", "ACC", "EXTERNAL"), ("Personalordner", "Verzeichnisdienst", "GRP", "BOT")),
     7: (("Agent", "Telefonie", "ACC", "INTERNAL"), ("Agent", "Kundenportal", "ACC", "EXTERNAL")),
-    8: (("Supervisor", "Telefonie", "PERM", "INTERNAL"), ("Teamauswertung", "Planung", "PERM", "INTERNAL")),
-    13: (("Coaching", "Telefonie", "PERM", "INTERNAL"), ("Schulungsplanung", "SOFA", "PERM", "BOT")),
-    30: (("Administration", "Verzeichnisdienst", "GROUP", "BOT"), ("Benutzerverwaltung", "SOFA", "PERM", "BOT")),
-    31: (("Personalordner", "Verzeichnisdienst", "GROUP", "BOT"), ("Personalakte", "Abrechnung", "PERM", "INTERNAL")),
-    32: (("VPN", "Verzeichnisdienst", "GROUP", "BOT"), ("Remote-Desktop", "Verzeichnisdienst", "PERM", "BOT")),
+    8: (("Supervisor", "Telefonie", "MISC", "INTERNAL"), ("Teamauswertung", "Planung", "MISC", "INTERNAL")),
+    13: (("Coaching", "Telefonie", "MISC", "INTERNAL"), ("Schulungsplanung", "SOFA", "MISC", "BOT")),
+    30: (("Administration", "Verzeichnisdienst", "GRP", "BOT"), ("Benutzerverwaltung", "SOFA", "MISC", "BOT")),
+    31: (("Personalordner", "Verzeichnisdienst", "GRP", "BOT"), ("Personalakte", "Abrechnung", "MISC", "INTERNAL")),
+    32: (("VPN", "Verzeichnisdienst", "GRP", "BOT"), ("Remote-Desktop", "Verzeichnisdienst", "MISC", "BOT")),
 }
 
 # Feste direkte Inhaber (passend zu HOLDERS in control_system_mock); Fuehrungskraft wird nur geerbt.
@@ -105,11 +106,11 @@ def _resource(entry: tuple) -> dict:
 def own_package(role_id: int, name: str) -> tuple:
     if _kind(role_id) == "SKILL":
         skill = name.removeprefix("Skill ")
-        return ((f"Skill {skill}", "Telefonie", "SKILL", "INTERNAL"), (f"Vorlagen {skill}", "Kundenportal", "PERM", "INTERNAL"),
-                (f"Bereich {skill}", "Wissensdatenbank", "PERM", "BOT"))
+        return ((f"Skill {skill}", "Telefonie", "QUEUE", "INTERNAL"), (f"Vorlagen {skill}", "Kundenportal", "MISC", "INTERNAL"),
+                (f"Bereich {skill}", "Wissensdatenbank", "MISC", "BOT"))
     if _kind(role_id) == "TEAM":
-        return ((f"Laufwerk {name}", "Verzeichnisdienst", "GROUP", "BOT"), (f"Gruppe {name}", "Telefonie", "GROUP", "INTERNAL"))
-    return OWN_PACKAGE.get(role_id, ((f"Bereich {name}", "Wissensdatenbank", "PERM", "BOT"),))
+        return ((f"Laufwerk {name}", "Verzeichnisdienst", "GRP", "BOT"), (f"Gruppe {name}", "Telefonie", "GRP", "INTERNAL"))
+    return OWN_PACKAGE.get(role_id, ((f"Bereich {name}", "Wissensdatenbank", "MISC", "BOT"),))
 
 
 def ancestors(role_id: int) -> list[int]:
@@ -130,20 +131,20 @@ def _changes(role_id: int, name: str, period_from: datetime, frozen_at: datetime
         skill = name.removeprefix("Skill ")
         return [
             {"at": _stamp(_at(day(18), 10, 12)), "action": "REMOVED", "by": 9001,
-             "resource": _resource((f"Altvorlagen {skill}", "Kundenportal", "PERM", "INTERNAL"))},
+             "resource": _resource((f"Altvorlagen {skill}", "Kundenportal", "MISC", "INTERNAL"))},
             {"at": _stamp(_at(day(41), 14, 3)), "action": "ADDED", "by": 9001,
-             "resource": _resource((f"Chat-Vorlagen {skill}", "Kundenportal", "PERM", "INTERNAL"))},
+             "resource": _resource((f"Chat-Vorlagen {skill}", "Kundenportal", "MISC", "INTERNAL"))},
             # Bereitstellung geaendert (SD-API 9.0): keine Drift, nur in der Liste der Aenderungen.
             {"at": _stamp(_at(day(52), 8, 30)), "action": "REQUIREMENT_CHANGED", "old_requirement": "REQUIRED", "by": 9001,
-             "resource": _resource((f"Bereich {skill}", "Wissensdatenbank", "PERM", "BOT"))},
+             "resource": _resource((f"Bereich {skill}", "Wissensdatenbank", "MISC", "BOT"))},
         ]
     if current and role_id == 2:
         return [{"at": _stamp(_at(day(33), 9, 40)), "action": "ADDED", "by": 9006,
-                 "resource": _resource(("Laufwerk Archiv", "Verzeichnisdienst", "GROUP", "BOT"))}]
+                 "resource": _resource(("Laufwerk Archiv", "Verzeichnisdienst", "GRP", "BOT"))}]
     if role_id in (1, 3) or rng.random() > 0.3:
         return []
     action = rng.choice(("ADDED", "REMOVED"))
-    entry = (f"Zusatz {name.split()[-1]}", "Wissensdatenbank", "PERM", "BOT")
+    entry = (f"Zusatz {name.split()[-1]}", "Wissensdatenbank", "MISC", "BOT")
     return [{"at": _stamp(_at(day(rng.randint(3, span)), 11)), "action": action, "by": rng.choice(IT_STAFF),
              "resource": _resource(entry)}]
 
@@ -160,8 +161,12 @@ def content_payload(role_id: int, name: str, role_names: dict, people: dict, per
         own += [change["resource"] for change in found if change["action"] == "ADDED"]
         inherited = None if owner == role_id else {"id": owner, "name": owner_name}
         package += [{**resource, "inherited_from": inherited} for resource in own]
+        # Wie die SD-API: requirement (Stand nach der Aenderung) am Eintrag, bei REQUIREMENT_CHANGED dazu
+        # old_requirement; die Ressource selbst traegt dort kein requirement.
         changes += [{"at": change["at"], "action": change["action"], "role": {"id": owner, "name": owner_name},
-                     "resource": change["resource"], "by": {"id": change["by"], "name": people[change["by"]]["name"]},
+                     "resource": {k: v for k, v in change["resource"].items() if k != "requirement"},
+                     "requirement": change["resource"]["requirement"],
+                     "by": {"id": change["by"], "name": people[change["by"]]["name"]},
                      **({"old_requirement": change["old_requirement"]} if "old_requirement" in change else {})}
                     for change in found]
     kind = role_type(role_id)

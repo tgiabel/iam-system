@@ -30,7 +30,10 @@
     const AUTO_LABEL = "Bestätigt";
     const STATUS_LABELS = B.STATUS_LABELS;
     const ROLE_STATUS = { ACTIVE: "Aktiv", REQUESTED: "Beantragt", REVOCATION_REQUESTED: "Entzug angefragt", REVOKED: "Entzogen" };
-    const RESOURCE_TYPES = { ACC: "Konto", PERM: "Recht", GROUP: "Gruppe", SKILL: "Skill" };
+    // Globale Ressourcentypen (resource_types.slug); systemeigene (QUEUE, PRNT …) erscheinen bis zur SD-API-Antwort
+    // zum Typnamen als Slug.
+    const RESOURCE_TYPES = { ACC: "Konto", GRP: "Gruppe", LIC: "Lizenz", MISC: "Sonstige" };
+    const typeLabel = resource => resource?.type_name || RESOURCE_TYPES[resource?.type] || resource?.type || "";
     // Bearbeitung und Bereitstellung wie in den Detailseiten (detail_shared.js).
     const PROVISIONING = { BOT: "Bot", INTERNAL: "Intern", EXTERNAL: "Extern", EVENT: "Ereignis" };
     const REQUIREMENTS = { REQUIRED: "Erforderlich", DEFERRED: "Nachlieferung" };
@@ -433,7 +436,7 @@
 
     return {
         CLASSES, REMEDIES, CONFIRMS, SIDE_LABELS, STEP_LABELS, STATUS_LABELS, QUICK_LABELS, QUICK_FILTERS, SORTS, FLAGGED, AUTO_LABEL,
-        ROLE_STATUS, RESOURCE_TYPES, PROVISIONING, REQUIREMENTS, PRIMARY_HINT, DRIFT_LABELS, SKIP_REASONS,
+        ROLE_STATUS, RESOURCE_TYPES, typeLabel, PROVISIONING, REQUIREMENTS, PRIMARY_HINT, DRIFT_LABELS, SKIP_REASONS,
         COMMENT_MAX: B.COMMENT_MAX, REF_MAX: B.REF_MAX, FLAG_MAX: B.FLAG_MAX, MESSAGE_MAX: B.MESSAGE_MAX, TASK_NOTE_MAX: B.TASK_NOTE_MAX,
         taskAccess: B.taskAccess, initials: B.initials, fold: B.fold,
         deciders, buildRows, primary, isContent, contentRow, assignmentRows, rowState, flaggable, selectable, tone, classOf, changeOf,

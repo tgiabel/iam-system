@@ -13,6 +13,7 @@ from app.session_gate import SessionGateMiddleware, session_error
 
 from app.admin_views import router as admin_views_router
 from app.routes.api import router as api_router
+from app.routes.controls import router as controls_router
 from app.routes.agent_stats_report import router as agent_stats_report_router
 from app.routes.dashboard import router as dashboard_router
 from app.routes.genesys_live import router as genesys_live_router
@@ -114,6 +115,7 @@ app.include_router(genesys_live_router, prefix="/api")
 app.include_router(service_level_router, prefix="/api")
 app.include_router(dashboard_router, prefix="/api")
 app.include_router(token_deletions_report_router, prefix="/api")
+app.include_router(controls_router, prefix="/api")
 
 # Mock-Daten fuer Dashboard und Kontrollsystem gibt es nur in der Entwicklungsinstanz.
 if os.getenv("APP_ENV") == "development":

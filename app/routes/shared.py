@@ -10,6 +10,7 @@ from fastapi import HTTPException, Request  # type: ignore
 from fastapi.responses import JSONResponse  # type: ignore
 from fastapi.templating import Jinja2Templates  # type: ignore
 
+from app.controls_access import controls_nav
 from app.api_client import api_client
 from app.session import public_session_info, request_session
 from app.authz import (
@@ -210,6 +211,8 @@ def _build_template_context(
             "info": public_session_info(state.info),
         } if state is not None and user else None,
     }
+    # Admin › Kontrollsystem (echte Seite); die Mock-Seiten setzen controls_nav selbst.
+    context["controls_nav"] = controls_nav(resolved_authz)
     context.update(extra)
     return context
 

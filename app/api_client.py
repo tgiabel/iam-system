@@ -248,6 +248,12 @@ class APIClient:
         """Release Notes der laufenden SD-API (docs/release-notes.md)."""
         return await self._get(BASE_URL, "/meta/releases")
 
+    # Kontrollsystem (/sofa/controls): Die SD-API prueft Pruefer- und Vertretungsrolle sowie SOFA-PAGE-CTRL und
+    # SOFA-FN-CTRL-ADMIN selbst und kennt den Akteur nur aus X-User-Id (Plan 9.0).
+    async def controls_request(self, method: str, path: str, user_id: int, *, params=None, payload: dict | None = None) -> Any:
+        return await self._request_json(method, SOFA_BASE_URL, f"/controls{path}", params=params, payload=payload,
+                                        headers={"X-User-Id": str(user_id)})
+
     async def get_sofa_me(self, user_id: int) -> dict:
         return await self._get(SOFA_BASE_URL, "/me", headers={"X-User-Id": str(user_id)})
 

@@ -16,7 +16,7 @@ from app.authz import (
     require_permission,
     get_current_user,
 )
-from app import admin_lists_mock, control_system_mock, tasks_board_mock
+from app import admin_lists_mock, control_system_mock, controls_access, tasks_board_mock
 from app.dashboard import build_dashboard_context
 from app.helpers.time_utils import today_local
 from app.login_errors import FORM_EXPIRED, MISSING_FIELDS, NOTICES
@@ -245,12 +245,19 @@ async def role_details(request: Request, role_id: str, authz=Depends(require_per
 
 @router.get("/iks", response_class=HTMLResponse)
 async def controls(request: Request, mock: str | None = None):
-    # Kontrollübersicht des neuen Kontrollsystems (Zielbild /iks). Bis die SD-API liefert, gibt es sie nur als Mock
-    # (Entwicklungsinstanz); ohne ?mock= führt /iks wie bisher ohne Anmeldeprüfung zum IKS-Werkzeug, bis es
-    # abgelöst ist. Erst die Mock-Seite verlangt die Anmeldung.
+    # Kontrollübersicht des neuen Kontrollsystems (Zielbild /iks). Gegen die echte SD-API nur, wo controls_live()
+    # gilt, und nur für Prüfer, Vertretung und SOFA-PAGE-CTRL; sonst führt /iks wie bisher ohne Anmeldeprüfung zum
+    # IKS-Werkzeug, bis es abgelöst ist. ?mock= zeigt in der Entwicklungsinstanz den Entwurf.
     scenario = control_system_mock.mock_scenario(mock)
     if not scenario:
-        return RedirectResponse(url="/reports/iks", status_code=307)
+        if not controls_access.controls_live():
+            return RedirectResponse(url="/reports/iks", status_code=307)
+        authz = await build_authorization_context(await get_current_user_dep(request))
+        if not controls_access.can_see_controls(authz):
+            return RedirectResponse(url="/reports/iks", status_code=307)
+        return templates.TemplateResponse("controls.html", _build_template_context(
+            request, user=authz.raw_user, authz=authz,
+            controls_page=json.dumps(controls_access.page_context(authz), ensure_ascii=False).replace("</", "<\\/")))
     authz = await build_authorization_context(await get_current_user_dep(request))
     page = control_system_mock.page_context(scenario)
     return templates.TemplateResponse(
@@ -265,10 +272,10 @@ async def controls(request: Request, mock: str | None = None):
 
 @router.get("/iks/config", response_class=HTMLResponse)
 def control_config(request: Request, mock: str | None = None, authz=Depends(require_login)):
-    # IKS-Konfiguration als Matrix (finales Konzept 3.7, 5); bis zur SD-API nur als Mock.
+    # IKS-Konfiguration als Matrix (finales Konzept 3.7, 5); bis SD-API B2 nur als Mock.
     scenario = control_system_mock.mock_scenario(mock)
     if not scenario:
-        return RedirectResponse(url="/", status_code=307)
+        return RedirectResponse(url="/iks" if controls_access.controls_live() else "/", status_code=307)
     page = control_system_mock.page_context(scenario)
     if not page["can_view_all"]:
         return RedirectResponse(url=f"/iks?mock={scenario}", status_code=307)
@@ -283,11 +290,23 @@ def control_config(request: Request, mock: str | None = None, authz=Depends(requ
 
 
 @router.get("/iks/{run_id}", response_class=HTMLResponse)
-def control_run(request: Request, run_id: int, mock: str | None = None, authz=Depends(require_login)):
-    # Kontrollfenster eines Laufs (eigener Tab, auch Nachweis); bis zur SD-API nur als Mock.
+async def control_run(request: Request, run_id: int, mock: str | None = None, authz=Depends(require_login)):
+    # Kontrollfenster eines Laufs (eigener Tab, auch Nachweis). Gegen die echte SD-API, wo controls_live() gilt; die
+    # Art des Laufs (Ansicht und Modell) kommt aus dem Laufdetail, sichtbar ist er nur, wem die SD-API ihn zeigt.
     scenario = control_system_mock.mock_scenario(mock)
     if not scenario:
-        return RedirectResponse(url="/", status_code=307)
+        if not controls_access.controls_live() or not controls_access.can_see_controls(authz):
+            return RedirectResponse(url="/", status_code=307)
+        control_type = None
+        try:
+            detail = await api_client.controls_request("GET", f"/runs/{run_id}", authz.user_id)
+            control_type = detail.get("control_type")
+        except Exception:
+            logger.info("Kontrollfenster %s: Laufdetail nicht geladen", run_id, exc_info=True)
+        page = {**controls_access.run_page_context(authz), "run_id": run_id, "control_type": control_type}
+        return templates.TemplateResponse("control_run.html", _build_template_context(
+            request, user=authz.raw_user, authz=authz,
+            control_run=json.dumps(page, ensure_ascii=False).replace("</", "<\\/")))
     detail = control_system_mock.run_detail(scenario, run_id)
     page = {**control_system_mock.run_page_context(scenario), "run_id": run_id,
             "control_type": detail["control_type"] if detail else None}

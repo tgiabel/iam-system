@@ -575,14 +575,21 @@ Damit nichts liegen bleibt, gilt diese Liste für die Integrationssession:
    Rollentypen `PRIMARY`/`SECONDARY`/`SKILL`/`TEMPLATE` (auch in der Matrix: Gruppe „Nebenrollen“).
 2. **Matrix-Seite:** Der Mock steht (Abschnitt 5), der Contract dazu in 3.7 (A11). Für die Integration fehlt nur die
    Umstellung auf `/api/controls`.
-3. **Proxy** `/api/controls/*` → `/sofa/controls/*`. Dazu das ZIP im BFF aus `/evidence` und `/upload`, mit Spalte
+3. **Proxy** `/api/controls/*` → `/sofa/controls/*` – für B1 steht er (24.11.2026, `app/routes/controls.py`, nur
+   ausdrückliche Routen, Akteur aus der Sitzung, Fehler unverändert). Die Seiten `/iks` und `/iks/<run_id>` laufen ohne
+   `?mock=` gegen die echte API, wo `controls_live()` gilt (Entwicklungsinstanz oder `CONTROLS_LIVE=1`,
+   `app/controls_access.py`); in Prod bleibt `/iks` bis zur Freigabe beim IKS-Werkzeug. `/iks/config` folgt mit B2. Dazu das ZIP im BFF aus `/evidence` und `/upload`, mit Spalte
    „Einordnung“ statt „Maßnahme“ bei der Prozesskontrolle.
 4. **Pfade im Zielbild:** Übersicht `/iks`, Matrix `/iks/config`, Kontrollfenster `/iks/{run_id}` (Mock schon dort;
    ohne `?mock=` führt `/iks` bis zur Ablösung weiter zum IKS-Werkzeug `/reports/iks`). **Einstieg** ist kein
    eigener Hauptmenüpunkt, sondern Admin › Kontrollsystem (Nutzer 24.11.2026, im Mock umgesetzt). **Sichtbarkeit**
    des Eintrags über `control_reviewer` bzw. `SOFA-PAGE-CTRL`; das Admin-Menü erscheint dafür auch ohne die übrigen
    Admin-Seitenrechte. Den Zähler aus `/sofa/me` am Admin-Menü und am Eintrag zeigen (`data-controls-count-badge`,
-   Badge-Muster der Aufgaben).
+   Badge-Muster der Aufgaben). Stand 24.11.2026: `control_reviewer` kommt aus `permissions` von `/users/me`; die
+   Zähler `task_count` und `control_count` (B4) nur aus dem Poll `/api/session/authz` → `/sofa/me`
+   (Sitzungs-Contract 4.2). Die Seite holt ihn beim Aufbau sofort, wenn der gemerkte Stand älter als eine Minute ist.
+   Den Kachelstand (offen, in Bearbeitung, erledigt) leitet SOFA aus `status`, `started_at` und `progress` ab;
+   `board_stage` liefert die API nicht mehr.
    Die Mock-Weiche entfernen; `pages.py` importiert den Mock dann nicht mehr.
 5. **Kennungskorrektur** in der Reihenfolge P10.
 6. **Zeitleiste vereinheitlichen** – erledigt am 24.11.2026: Die Grundform ist `.ui-timeline` in `ui.css`, mit Tag,

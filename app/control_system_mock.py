@@ -681,12 +681,6 @@ def _progress(run: dict, capacity: str | None, user_id: int) -> dict:
     }
 
 
-def _board_stage(run: dict) -> str:
-    if run["status"] == "COMPLETED":
-        return "done"
-    return "progress" if run["decided"] else "open"
-
-
 def _config_gap(run: dict) -> dict | None:
     """Wichtigste Luecke des Laufs: Prueferrolle ohne Inhaber, Positionen ohne Entscheider, Vertretung fehlt."""
     if run["status"] == "COMPLETED":
@@ -720,7 +714,6 @@ def _head(run: dict, persona: dict, now: datetime) -> dict:
         "my_capacity": capacity,
         "period": {"from": _stamp(run["period_from"]), "to": _stamp(run["created_at"])},
         "status": run["status"],
-        "board_stage": _board_stage(run),
         "created_at": _stamp(run["created_at"]),
         "due_at": _stamp(run["due_at"]),
         "overdue": run["status"] != "COMPLETED" and run["due_at"] < now,

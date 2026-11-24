@@ -221,10 +221,10 @@
                 const sign = { added: "+", removed: "−", changed: "~" }[kind];
                 const where = change.role.id === payload.role.id ? "" : ` · an ${esc(change.role.name)}, geerbt`;
                 const requirement = kind === "changed"
-                    ? `<small class="ctr-sub">${esc(M.REQUIREMENTS[change.old_requirement] || change.old_requirement || "–")} → ${esc(M.REQUIREMENTS[change.resource.requirement] || change.resource.requirement || "–")}</small>` : "";
+                    ? `<small class="ctr-sub">${esc(M.REQUIREMENTS[change.old_requirement] || change.old_requirement || "–")} → ${esc(M.REQUIREMENTS[change.requirement] || change.requirement || "–")}</small>` : "";
                 return `<li class="is-${kind}"><span class="crl-sign ctr-sign is-${kind}">${sign}</span>`
-                    + `<div><strong>${esc(change.resource.name)}</strong> <span class="ctr-sub-inline">${esc(change.resource.system)} · ${esc(M.RESOURCE_TYPES[change.resource.type] || change.resource.type)}</span>${requirement}`
-                    + `<small class="ctr-sub">${esc(C.formatDateTime(change.at))} · ${esc(change.by?.name || "")}${where}</small>`
+                    + `<div><strong>${esc(change.resource.name)}</strong> <span class="ctr-sub-inline">${esc(change.resource.system)} · ${esc(M.typeLabel(change.resource))}</span>${requirement}`
+                    + `<small class="ctr-sub">${esc(C.formatDateTime(change.at))} · ${esc(change.by?.name || "unbekannt")}${where}</small>`
                     + `</div></li>`;
             }).join("")}</ol>`;
         }
@@ -252,7 +252,7 @@
                     const inherited = resource.inherited_from ? `<span class="ctr-tag">von ${esc(resource.inherited_from.name)}</span>` : "";
                     return `<li class="${cls}"><span class="crl-pkg-sign">${sign}</span><span class="crl-pkg-name">${esc(resource.name)}`
                         + `<small class="ctr-sub ui-table-mono">${esc(resource.technical_identifier || "")}</small></span>`
-                        + `<span class="crl-pkg-meta">${esc([M.RESOURCE_TYPES[resource.type], M.PROVISIONING[resource.provisioning],
+                        + `<span class="crl-pkg-meta">${esc([M.typeLabel(resource), M.PROVISIONING[resource.provisioning],
                             resource.requirement === "DEFERRED" ? M.REQUIREMENTS.DEFERRED : ""].filter(Boolean).join(" · "))}${inherited}</span></li>`;
                 }).join("") + `</ul></section>`).join("");
         }

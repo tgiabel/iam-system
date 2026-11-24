@@ -13,7 +13,6 @@ const run = (id, extra = {}) => ({
     my_capacity: "REVIEWER",
     period: { from: "2026-07-01T00:05:12+02:00", to: "2026-10-01T00:05:12+02:00" },
     status: "OPEN",
-    board_stage: "open",
     created_at: "2026-10-01T00:05:12+02:00",
     due_at: "2026-12-02T00:05:12+01:00",
     overdue: false,
@@ -50,7 +49,7 @@ assert.equal(model.dueInfo(run(1), TODAY).tone, null);
 assert.equal(model.dueInfo(run(1, { due_at: "2026-11-18T00:05:12+01:00" }), TODAY).tone, "warning");
 assert.deepEqual(model.dueInfo(run(1, { due_at: "2026-11-14T00:05:12+01:00", overdue: true }), TODAY),
     { text: "4 Tage überfällig", tone: "error" });
-assert.equal(model.dueInfo(run(1, { status: "COMPLETED", board_stage: "done" }), TODAY), null);
+assert.equal(model.dueInfo(run(1, { status: "COMPLETED" }), TODAY), null);
 
 // ---------- Mitwirkung und Hinweise ----------
 assert.equal(model.needsMe(run(1)), true);
@@ -78,10 +77,10 @@ assert.equal(model.blockerText({ code: "no_decider", count: 2 }), "2 Positionen 
 function upcomingOf(day) { return planned("X", day); }
 
 // ---------- Abschnitte ----------
-const done = at => ({ status: "COMPLETED", board_stage: "done", completed: { at, by: "Sabine Roth" } });
+const done = at => ({ status: "COMPLETED", completed: { at, by: "Sabine Roth" } });
 const runs = [
     run(10),
-    run(11, { board_stage: "progress", progress: { required: 10, decided: 4 } }),
+    run(11, { progress: { required: 10, decided: 4 } }),
     run(12, { ...done("2026-10-20T10:00:00+02:00"), progress: { required: 10, decided: 10, findings: 2, deviations: 1 } }),
     run(13, { created_at: "2026-07-01T00:05:12+02:00", due_at: "2026-09-01T00:05:12+02:00", overdue: true }),
     run(14, { created_at: "2026-07-01T00:05:12+02:00", ...done("2026-07-20T10:00:00+02:00"), progress: { findings: 1, deviations: 0 } }),
@@ -395,7 +394,7 @@ const rprocess = (id, anchorId, type, initiator, effects, extra = {}) => ritem(i
 const sabine = { id: 9001, name: "Sabine Roth" };
 const ritems = [
     ritem(1, "CONTENT", { payload: { role: { id: 14, name: "Skill Beschwerde", type: "SKILL" },
-        package: [{ id: 1, name: "Skill Beschwerde", system: "Telefonie", type: "SKILL" }, { id: 2, name: "Chat-Vorlagen", system: "Kundenportal", type: "PERM" }],
+        package: [{ id: 1, name: "Skill Beschwerde", system: "Telefonie", type: "QUEUE" }, { id: 2, name: "Chat-Vorlagen", system: "Kundenportal", type: "MISC" }],
         changes: [{ action: "ADDED", resource: { id: 2, name: "Chat-Vorlagen", system: "Kundenportal" }, role: { id: 14 } },
             { action: "REMOVED", resource: { id: 3, name: "Altvorlagen", system: "Kundenportal" }, role: { id: 2, name: "Backoffice" } }] } }),
     assignment(2, rperson(7001, "Anna Bauer")),
@@ -553,3 +552,7 @@ assert.deepEqual([SC.parseTaskLink("?task=5151&system=3"), SC.parseTaskLink("?ta
 assert.equal(SC.searchWithout("?user_id=12&action=skill&role_id=14", ["action", "role_id"]), "?user_id=12");
 assert.equal(SC.searchWithout("?task=1", ["task"]), "");
 console.log("deep_links ok");
+// Ressourcentyp: Name von der SD-API, sonst globale Beschriftung, sonst der Slug (systemeigene Typen).
+assert.deepEqual([RM.typeLabel({ type: "GRP" }), RM.typeLabel({ type: "QUEUE" }), RM.typeLabel({ type: "QUEUE", type_name: "Queue" })],
+    ["Gruppe", "QUEUE", "Queue"]);
+console.log("resource_types ok");
