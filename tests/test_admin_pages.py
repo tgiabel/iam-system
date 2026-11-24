@@ -111,11 +111,20 @@ class DeepLinkTest(unittest.TestCase):
         self.assertIn('let presetRoleId = params.get("role");', page)
         self.assertIn('{ PRIMARY: "primary", SECONDARY: "secondary", SKILL: "skill" }[role?.role_type]', page)
         self.assertIn("applyPresetRole();", page[page.index("function setData"):])
-        # ?user_id=<id> öffnet das Panel; das übernimmt user_actions.js beim init.
+        # ?user_id=<id> öffnet das Panel, &action=&role_id= danach den Dialog (Kontrollsystem 8.8); das übernimmt
+        # user_actions.js beim init.
         self.assertIn("A.init({ reload: load, visibleUsers });", page)
-        self.assertIn("const linkedUserId = userIdFromSearch(location.search);", actions)
-        self.assertIn("if (linkedUserId !== null) sidebarController.open(linkedUserId);", actions)
+        self.assertIn("const link = sofaContract.parseUserLink(location.search);", actions)
+        self.assertIn("await sidebarController.open(link.userId);", actions)
+        self.assertIn("if (link.action) await runAction(link.action, link.userId, { roleId: link.roleId });", actions)
+        self.assertIn('temporary: { permission: "SOFA-FN-TMPR", rule: "roleActions"', actions)
+        self.assertEqual(actions.count("preselect(select, roleId);"), 3)
         self.assertIn("/api/views/users", page)
+
+    def test_task_page_opens_the_linked_task(self):
+        js = source("app/static/js/tasks_board.js")
+        self.assertIn("const linkedTaskId = window.SofaContract.parseTaskLink(window.location.search);", js)
+        self.assertIn("if (findTask(linkedTaskId)) openDetail(linkedTaskId);", js)
 
     def test_user_page_keeps_list_and_actions_apart(self):
         actions = source("app/static/js/user_actions.js")

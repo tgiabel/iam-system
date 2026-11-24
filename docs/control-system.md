@@ -51,7 +51,8 @@ Was in der Review zu prüfen ist:
 - **Code-Schnitt:** ein Fenster für alle Arten; Gerüst `control_run.js`, Ansichten `control_run_process.js` und
   `control_run_role.js` über `window.ControlRunViews`, Modelle mit gleicher Schnittstelle (Liste unter „Mock“).
 - **Offen für das finale Konzept:** siehe „Offene Punkte“ (Akademie-Fall, Bestätigen auf Gruppe begrenzen,
-  Prozessliste im Druck, Kacheln U5, Deep Links, Mitwirkung für mehrere Positionen), dazu Etappe 2 und 4.
+  Prozessliste im Druck, Kacheln U5, Mitwirkung für mehrere Positionen), dazu Etappe 2 und 4. Deep Links sind
+  seit 24.11.2026 umgesetzt (U13).
 
 ## Entscheidungen (Dialog 18.11.2026)
 
@@ -286,9 +287,15 @@ Bearbeiten ist ein Dialog mit zwei Seiten im selben Raum unter der Zeile:
   zurückgenommen. Der Stand folgt aus der Maßnahme, ein Umschalter entfällt. Nachfassen geht über ✉ (U20).
 - Beleg (optional, max. 60 Zeichen): Prozess-ID aus SOFA oder Ticketnummer beim Systembetreiber. Damit ist E4
   „Prozess-ID als Beleg“ beantwortet, ohne Verknüpfung zu Prozessen.
-- Schnellzugriffe öffnen den bestehenden Dialog in der Userverwaltung in einem neuen Tab (Person vorgewählt). Im
-  Mock nur angedeutet; dafür braucht die Userverwaltung einen Deep Link `?user=<id>&action=<skill|revoke>`. Sie
-  erscheinen nur mit dem passenden Recht (`SOFA-FN-RL`, `SOFA-FN-RMRL`).
+- Schnellzugriffe öffnen den bestehenden Dialog in der Userverwaltung in einem neuen Tab, Person und Rolle
+  vorgewählt: Deep Link `/users?user_id=<id>&action=<skill|revoke|change|offboarding|temporary>&role_id=<id>`
+  (`SofaContract.userLink`). Erst öffnet das Panel, dann der Dialog, wenn Recht und Personenstatus ihn erlauben
+  (`SOFA-FN-RL`, `-RMRL`, `-ROLE`, `-OFFB`, `-TMPR`); sonst bleibt nur das Panel. `role_id` setzt die Rolle vor, wenn
+  sie in der Auswahl steht (Rollenkontrolle: die geprüfte Rolle, Prozesskontrolle: die Rolle des Prozesses). Im Mock
+  meldet das Fenster nur den Link, die Mock-Personen gibt es in SOFA nicht.
+- Aufgaben-Links (`#1234`) öffnen `/tasks?task=<id>` in einem neuen Tab (`SofaContract.taskLink`): das
+  Aufgabenmodal, unabhängig von Filter und Suche. Steht die Aufgabe nicht in der geladenen Übersicht, meldet die
+  Seite „Aufgabe #id ist hier nicht sichtbar.“
 - Namen korrigiert SOFA nicht: Es gibt keine Route dafür, Namen kommen aus On- und Rehire.
 
 ### U14 Kennung zuordnen
@@ -706,7 +713,6 @@ Stand davor.
 - Prozesskontrolle: Ein Übertrag könnte die Bewertung aus dem Vorquartal zeigen („Vorquartal: weiter offen,
   Backlog erinnert“). Dafür bräuchte die Position einen Verweis auf die frühere Position.
 - Kacheln „Offen“ und „In Bearbeitung“ nach dem Kontrollfenster überarbeiten (U5).
-- Deep Link der Userverwaltung für die Schnellzugriffe (U13) und der Aufgabenseite für Aufgaben-Links (U20).
 - Mitwirkung für mehrere Positionen in einer Anfrage (U18).
 
 ## Übergabe an Integration und SD-API (Stand 23.11.2026)
@@ -767,7 +773,8 @@ was je Runde neu ist. Die SD-API-Session arbeitet diese Datei in ihren Plan ein 
     (Backend-Request 11); für die Prozesskontrolle mit den `PRECHECKED`-Zeilen aus 13.5.
 - Weiche entfernen: Umleitung ohne `?mock=`, `controls_nav` aus dem Mock, `apiBase` in `controls.js` und
   `control_run.js`. Sichtbarkeit und Zähler kommen aus `/sofa/me` (Backend-Request 5).
-- Deep Links der Userverwaltung für die Schnellzugriffe (U13, U20) fehlen noch. Im Mock sind sie nur angedeutet.
+- Deep Links (U13, U20) stehen; im Echtbetrieb öffnen Schnellzugriff und Aufgaben-Link einen neuen Tab statt der
+  Mock-Meldung.
 
 **Prüfen:**
 

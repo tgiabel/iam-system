@@ -935,6 +935,15 @@ class ControlsPageTests(unittest.TestCase):
         page = json.loads(html.split('id="control-run-data">', 1)[1].split("</script>", 1)[0])
         self.assertEqual((page["run_id"], page["me"]["name"], page["can_edit_accounts"]), (4116, "Kai Seidel", True))
 
+    def test_control_window_builds_deep_links(self):
+        """8.8: Schnellzugriff und Aufgaben-Link ueber SofaContract, das Fenster laedt es vor dem Geruest."""
+        with patch.dict(os.environ, {"APP_ENV": "development"}):
+            html = self.client.get("/iks/4116", params={"mock": "admin"}).text
+        self.assertLess(html.index("/static/js/sofa_contract.js"), html.index("/static/js/control_run.js"))
+        script = (Path(__file__).parents[1] / "app/static/js/control_run.js").read_text(encoding="utf-8")
+        self.assertIn("Contract.userLink(", script)
+        self.assertIn("Contract.taskLink(", script)
+
     def test_config_page_only_with_overview_right(self):
         with patch.dict(os.environ, {"APP_ENV": "production"}):
             response = self.client.get("/iks/config", params={"mock": "admin"}, follow_redirects=False)

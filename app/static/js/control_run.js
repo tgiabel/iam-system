@@ -13,6 +13,7 @@
     const M = MODELS[ctx.control_type] || window.ControlRunModel;
     const C = window.ControlsModel;
     const L = window.SofaList;
+    const Contract = window.SofaContract;
     const { escapeHtml: esc, fetchJson, withParams, apiErrorMessage } = window.SofaUtils;
     if (!M || !C) return;
 
@@ -974,18 +975,29 @@
         return true;
     }
 
-    // Schnellzugriff auf bestehende SOFA-Dialoge (Rollenvergabe, Rollenentzug …) in einem neuen Tab. Eine Notiz für die
-    // neue Aufgabe gibt es nicht (SD-API K2); den Bezug dokumentiert der Beleg (Prozess-ID).
+    // Schnellzugriff auf bestehende SOFA-Dialoge (Rollenvergabe, Rollenentzug …) in einem neuen Tab, per Deep Link der
+    // Userverwaltung (8.8) mit vorbelegter Rolle. Eine Notiz für die neue Aufgabe gibt es nicht (SD-API K2); den Bezug
+    // dokumentiert der Beleg (Prozess-ID). Im Mock gibt es die Personen in SOFA nicht: nur die Meldung mit dem Link.
     function quickAccess(kind) {
         const row = rowById(state.openId);
         if (!row) return;
         const person = row.sofa?.person || M.primary(row).payload?.person || row.person;
-        const target = view?.quickTarget ? view.quickTarget({ quick: kind, row }, person) : `${M.QUICK_LABELS[kind]} für ${person?.name || "–"}`;
-        showFlash(`Mock: öffnet ${target} in einem neuen Tab`);
+        if (!person?.id) {
+            showFlash("Keine Person in SOFA zugeordnet.", "failure");
+            return;
+        }
+        const target = view?.quickTarget ? view.quickTarget({ quick: kind, row }, person) : `${M.QUICK_LABELS[kind]} für ${person.name || "–"}`;
+        const url = Contract.userLink({ userId: person.id, action: kind, roleId: view?.quickRole ? view.quickRole(row) : null });
+        openLink(url, target);
     }
 
     function openTask(taskId) {
-        showFlash(`Mock: öffnet Aufgabe #${taskId} in einem neuen Tab`);
+        openLink(Contract.taskLink(taskId), `Aufgabe #${taskId}`);
+    }
+
+    function openLink(url, target) {
+        if (ctx.mock) showFlash(`Mock: öffnet ${target} in einem neuen Tab (${url})`);
+        else window.open(url, "_blank", "noopener");
     }
 
     // ---------- Nachrichten: ✉-Menü der Zeile ----------
@@ -1389,7 +1401,7 @@
     // Schnittstelle für die Ansichten je Kontrollart (ControlRunViews.PROCESS, .ROLE): Zustand, Modell und die Bausteine
     // des Gerüsts. Hooks der Ansicht (alle optional außer body): span, title, searchPlaceholder, facts, body, afterRender,
     // afterLoad, mark, rowClass, details, editPrefix, editExtras, chooseContext, onClick, onPanelClick, rerenderPanel,
-    // quickTarget, completeRows.
+    // quickTarget, quickRole (Rolle für den Deep Link), completeRows.
     const kit = {
         ctx, state, M, C, L, $, root, esc, chip, day, JSON_HEADERS,
         icons: { CHECK, ALERT, WARN, CHECK_CIRCLE, HISTORY, INFO, MAIL, PENCIL, LOCK, CLOCK, DOC, EXTERNAL },

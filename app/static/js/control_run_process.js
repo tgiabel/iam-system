@@ -296,6 +296,7 @@
             editExtras: bulkPart,
             onPanelClick,
             quickTarget: (c, person) => `${M.QUICK_LABELS[c.quick]} für ${person?.name || "–"}${c.row.process.role ? ` · ${c.row.process.role.name}` : ""}`,
+            quickRole: row => row.process?.role?.id || null,
             // Vorgeprüfte Prozesse gelten mit dem Abschluss als bestätigt (Dialog 23.11.2026).
             completeRows: sum => `<dt>Vorgeprüft</dt><dd>${sum.clean}, mit dem Abschluss bestätigt</dd>`,
         };

@@ -539,3 +539,17 @@ assert.deepEqual(CM.reviewerSummary(CM.rowsOf(cdata, "role")).map(entry => [entr
 assert.equal(CM.filterRows(CM.rowsOf(cdata, "role"), { reviewer: 5 }).length, 4);
 assert.equal(CM.initials("Sabine Roth"), "SR");
 console.log("control_config_matrix ok");
+
+// ---------- Deep Links (8.8) ----------
+const SC = require("../app/static/js/sofa_contract.js");
+assert.equal(SC.userLink({ userId: 12, action: "revoke", roleId: 14 }), "/users?user_id=12&action=revoke&role_id=14");
+assert.equal(SC.userLink({ userId: 12, action: "offboarding", roleId: 14 }), "/users?user_id=12&action=offboarding", "ohne Rolle");
+assert.equal(SC.userLink({ userId: 12, action: "rehire" }), "/users?user_id=12", "nur Schnellzugriffe als Aktion");
+assert.deepEqual(SC.parseUserLink("?user_id=12&action=temporary&role_id=32"), { userId: 12, action: "temporary", roleId: 32 });
+assert.deepEqual(SC.parseUserLink("?user_id=12&action=delete&role_id=3"), { userId: 12, action: null, roleId: null });
+assert.deepEqual(SC.parseUserLink("?action=skill"), { userId: null, action: null, roleId: null });
+assert.equal(SC.taskLink(5151), "/tasks?task=5151");
+assert.deepEqual([SC.parseTaskLink("?task=5151&system=3"), SC.parseTaskLink("?task=abc"), SC.parseTaskLink("")], [5151, null, null]);
+assert.equal(SC.searchWithout("?user_id=12&action=skill&role_id=14", ["action", "role_id"]), "?user_id=12");
+assert.equal(SC.searchWithout("?task=1", ["task"]), "");
+console.log("deep_links ok");

@@ -587,8 +587,10 @@ Damit nichts liegen bleibt, gilt diese Liste für die Integrationssession:
    Maßstab war das Aufgabenmodal. `.ctr-timeline` (Verlauf in den Details) hat ein eigenes Layout mit Datum links und
    bleibt.
 7. **Kacheln** „Offen“ und „In Bearbeitung“ überarbeiten (U5). Alle Felder liegen schon im Kopf.
-8. **Deep Links** der Userverwaltung (`?user=&action=&note=`) und der Aufgabenseite (`?task=`) für Schnellzugriffe
-   und Aufgaben-Links.
+8. **Deep Links** – erledigt am 24.11.2026: Userverwaltung `/users?user_id=&action=&role_id=` (Panel, dann Dialog
+   mit vorgewählter Rolle; `note` entfällt nach K2, `role` ist dort schon der Listenfilter) und Aufgabenseite
+   `/tasks?task=` (Aufgabenmodal). Gebaut und gelesen über `SofaContract` (`userLink`, `parseUserLink`, `taskLink`,
+   `parseTaskLink`), Details in [control-system.md](control-system.md) U13.
 9. **Detailseiten** von Rolle und System: Kontrollfelder lesend mit Link in die Matrix (3.7).
 10. **Archiv** der alten IKS-Berichte als Liste auf der Kontrollseite (`GET /sofa/iks/reports`, Exporte wie
     bisher).

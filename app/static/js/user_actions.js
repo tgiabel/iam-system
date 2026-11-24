@@ -3005,14 +3005,21 @@ const trainingModalController = {
     }
 };
 
+// Deep Link mit role_id: die Rolle vorwählen, wenn sie in der Auswahl steht (sonst bleibt die Auswahl leer).
+function preselect(select, roleId) {
+    if (roleId && [...select.options].some(option => option.value === String(roleId))) {
+        select.value = String(roleId);
+    }
+}
+
 const tmpRightsModalController = {
     init() {
         bindModalOverlayDismiss(DOM.tmpRightsOverlay, () => this.close());
         DOM.tmpRightsCloseBtn?.addEventListener("click", () => this.close());
     },
 
-    open(user) {
-        this.render(user);
+    open(user, { roleId = null } = {}) {
+        this.render(user, roleId);
         openOverlay("tmp-rights-overlay");
     },
 
@@ -3021,7 +3028,7 @@ const tmpRightsModalController = {
         DOM.tmpRightsModalBody.innerHTML = "";
     },
 
-    async render(user) {
+    async render(user, roleId = null) {
         DOM.tmpRightsModalTitle.textContent = `Temporäre Rolle für ${user.first_name} ${user.last_name}`;
         DOM.tmpRightsModalBody.innerHTML = `
             <div class="user-action-form">
@@ -3056,6 +3063,7 @@ const tmpRightsModalController = {
                 select.appendChild(option);
             });
 
+        preselect(select, roleId);
         if (select.options.length <= 1) {
             DOM.tmpRightsModalBody.innerHTML = `
                 <div class="user-action-form">
@@ -3108,8 +3116,8 @@ const newSkillModalController = {
         DOM.newSkillCloseBtn?.addEventListener("click", () => this.close());
     },
 
-    open(user) {
-        this.render(user);
+    open(user, { roleId = null } = {}) {
+        this.render(user, roleId);
         openOverlay("new-skill-overlay");
     },
 
@@ -3118,7 +3126,7 @@ const newSkillModalController = {
         DOM.newSkillModalBody.innerHTML = "";
     },
 
-    async render(user) {
+    async render(user, roleId = null) {
         DOM.newSkillModalTitle.textContent = `Neue Rolle für ${user.first_name} ${user.last_name}`;
         DOM.newSkillModalBody.innerHTML = `
             <div class="user-action-form">
@@ -3149,6 +3157,7 @@ const newSkillModalController = {
                 select.appendChild(option);
             });
 
+        preselect(select, roleId);
         if (select.options.length <= 1) {
             DOM.newSkillModalBody.innerHTML = `
                 <div class="user-action-form">
@@ -3305,8 +3314,8 @@ const skillRevokeModalController = {
         DOM.skillRevokeCloseBtn?.addEventListener("click", () => this.close());
     },
 
-    open(user) {
-        this.render(user);
+    open(user, { roleId = null } = {}) {
+        this.render(user, roleId);
         openOverlay("skill-revoke-overlay");
     },
 
@@ -3315,7 +3324,7 @@ const skillRevokeModalController = {
         DOM.skillRevokeModalBody.innerHTML = "";
     },
 
-    render(user) {
+    render(user, roleId = null) {
         DOM.skillRevokeModalTitle.textContent = `Rolle entziehen für ${user.first_name} ${user.last_name}`;
         DOM.skillRevokeModalBody.innerHTML = `
             <div class="user-action-form">
@@ -3343,6 +3352,7 @@ const skillRevokeModalController = {
                 select.appendChild(option);
             });
 
+        preselect(select, roleId);
         if (select.options.length <= 1) {
             DOM.skillRevokeModalBody.innerHTML = `
                 <div class="user-action-form">
@@ -3784,11 +3794,17 @@ function cacheDOM() {
     DOM.sofaAccessCloseBtn = document.getElementById("sofa-access-close-btn");
 }
 
-// Deep-Link /users?user_id=<id> (z. B. aus den Rollendetails): positive ganze Zahl, sonst null.
-function userIdFromSearch(search) {
-    const raw = new URLSearchParams(search).get("user_id");
-    const id = Number(raw);
-    return raw && Number.isInteger(id) && id > 0 ? id : null;
+// Deep Link /users?user_id=<id> (Rollendetails), mit &action=&role_id= aus dem Kontrollsystem (SofaContract.parseUserLink):
+// erst das Panel, dann der Dialog der Aktion, wenn sie erlaubt ist. action und role_id fallen danach aus der URL, damit
+// Neuladen den Dialog nicht wieder öffnet.
+async function openUserLink() {
+    const link = sofaContract.parseUserLink(location.search);
+    if (link.userId === null) return;
+    if (link.action) {
+        history.replaceState(history.state, "", `${location.pathname}${sofaContract.searchWithout(location.search, ["action", "role_id"])}`);
+    }
+    await sidebarController.open(link.userId);
+    if (link.action) await runAction(link.action, link.userId, { roleId: link.roleId });
 }
 
 // Nach jeder erfolgreichen Aktion: das Panel aktualisieren, falls es (für diesen User) offen ist, dann still
@@ -3802,12 +3818,13 @@ async function afterChange(userId = null) {
 }
 
 // Aktionen je User: dasselbe Recht wie der Button im Panel, dieselbe Regel (aktiv/inaktiv) aus dem Vertrag.
-// Temp. Rolle steht nur im Panel.
+// Temp. Rolle steht nicht im Zeilenmenü, nur im Panel und als Deep Link. options.roleId belegt die Rolle vor.
 const USER_ACTIONS = {
     change: { permission: "SOFA-FN-ROLE", rule: "roleActions", open: user => primaryRoleChangeModalController.open(user) },
-    skill: { permission: "SOFA-FN-RL", rule: "roleActions", open: user => newSkillModalController.open(user) },
+    skill: { permission: "SOFA-FN-RL", rule: "roleActions", open: (user, options) => newSkillModalController.open(user, options) },
+    temporary: { permission: "SOFA-FN-TMPR", rule: "roleActions", open: (user, options) => tmpRightsModalController.open(user, options) },
     training: { permission: "SOFA-FN-TRNG", rule: "roleActions", open: user => trainingModalController.open({ presetUsers: [user], source: "detail" }) },
-    revoke: { permission: "SOFA-FN-RMRL", rule: "roleActions", open: user => skillRevokeModalController.open(user) },
+    revoke: { permission: "SOFA-FN-RMRL", rule: "roleActions", open: (user, options) => skillRevokeModalController.open(user, options) },
     offboarding: { permission: "SOFA-FN-OFFB", rule: "offboarding", open: user => offboardModalController.open(user) },
     rehire: { permission: "SOFA-FN-ONB", rule: "rehire", open: user => rehireModalController.openForUser(user) }
 };
@@ -3826,7 +3843,7 @@ function openUser(userId) {
 
 // Eine Aktion für einen User (Zeilenmenü) oder ohne User (Werkzeugleiste: training, onboarding).
 // Die Dialoge erwarten das Detail-Objekt: erst die Details laden, dann öffnen, wie aus dem Panel.
-async function runAction(action, userId = null) {
+async function runAction(action, userId = null, options = {}) {
     if (action === "details") {
         return openUser(userId);
     }
@@ -3854,7 +3871,7 @@ async function runAction(action, userId = null) {
         return undefined;
     }
     if (isActionAllowed(action, detail)) {
-        return USER_ACTIONS[action].open(detail);
+        return USER_ACTIONS[action].open(detail, options);
     }
     return undefined;
 }
@@ -3889,8 +3906,7 @@ function init(options = {}) {
     api.getRoleMap().catch(err => console.error("Role Map konnte nicht geladen werden", err));
 
     // open lädt die Details selbst; die Person muss nicht in der gefilterten Liste stehen.
-    const linkedUserId = userIdFromSearch(location.search);
-    if (linkedUserId !== null) sidebarController.open(linkedUserId);
+    openUserLink();
 }
 
 window.SofaUserActions = { init, openUser, run: runAction, allowed: isActionAllowed };

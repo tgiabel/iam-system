@@ -328,10 +328,12 @@ const assert = require('assert');
 const fs = require('fs');
 const vm = require('vm');
 
-const context = {window: {SofaContract: require('./app/static/js/sofa_contract.js')}, document: {addEventListener() {}}, URLSearchParams, console};
+const contract = require('./app/static/js/sofa_contract.js');
+const context = {window: {SofaContract: contract}, document: {addEventListener() {}}, URLSearchParams, console};
 vm.createContext(context);
 vm.runInContext(fs.readFileSync('./app/static/js/user_actions.js', 'utf8'), context);
-const id = search => context.userIdFromSearch(search);
+assert.strictEqual(typeof context.openUserLink, 'function');
+const id = search => contract.parseUserLink(search).userId;
 
 assert.strictEqual(id('?user_id=821'), 821);
 assert.strictEqual(id('?q=x&user_id=7'), 7);
@@ -340,7 +342,7 @@ for (const search of ['', '?user_id=', '?user_id=0', '?user_id=-3', '?user_id=1.
 }
 """)
         self.assertEqual(completed.returncode, 0, completed.stderr)
-        self.assertIn("sidebarController.open(linkedUserId)", read("app/static/js/user_actions.js"))
+        self.assertIn("await sidebarController.open(link.userId);", read("app/static/js/user_actions.js"))
 
     def test_panel_buttons_are_toggled_and_hidden_really_hides(self):
         script = read("app/static/js/user_actions.js")

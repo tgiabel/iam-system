@@ -589,6 +589,7 @@
                 return true;
             },
             quickTarget: (c, person) => `${M.QUICK_LABELS[c.quick]} für ${person?.name || "–"} · ${state.run?.subject?.name || ""}`,
+            quickRole: () => state.run?.subject?.id || null,
             completeRows: sum => {
                 const contentRow = sum.content;
                 const decision = contentRow ? M.primary(contentRow).decision : null;

@@ -517,8 +517,56 @@
         };
     }
 
+    // ---------- Deep Links (Kontrollsystem 8.8) ----------
+    // /users?user_id=<id>&action=<aktion>&role_id=<id>: Panel der Person, dann der Dialog der Aktion, Rolle vorbelegt.
+    // /tasks?task=<id>: Aufgabenmodal. Die Seiten entfernen die Parameter nach dem Öffnen (außer user_id).
+    const USER_LINK_ACTIONS = Object.freeze(["skill", "revoke", "change", "offboarding", "temporary"]);
+
+    function positiveId(raw) {
+        const id = Number(raw);
+        return raw && Number.isInteger(id) && id > 0 ? id : null;
+    }
+
+    function userLink({ userId, action = null, roleId = null }) {
+        const query = new URLSearchParams({ user_id: String(userId) });
+        if (USER_LINK_ACTIONS.includes(action)) {
+            query.set("action", action);
+            if (positiveId(roleId) && action !== "change" && action !== "offboarding") query.set("role_id", String(roleId));
+        }
+        return `/users?${query}`;
+    }
+
+    function parseUserLink(search) {
+        const query = new URLSearchParams(search || "");
+        const userId = positiveId(query.get("user_id"));
+        const action = userId && USER_LINK_ACTIONS.includes(query.get("action")) ? query.get("action") : null;
+        return { userId, action, roleId: action ? positiveId(query.get("role_id")) : null };
+    }
+
+    function taskLink(taskId) {
+        return `/tasks?${new URLSearchParams({ task: String(taskId) })}`;
+    }
+
+    function parseTaskLink(search) {
+        return positiveId(new URLSearchParams(search || "").get("task"));
+    }
+
+    // Suchteil ohne die genannten Parameter, für history.replaceState ("" oder "?…").
+    function searchWithout(search, keys) {
+        const query = new URLSearchParams(search || "");
+        keys.forEach(key => query.delete(key));
+        const rest = query.toString();
+        return rest ? `?${rest}` : "";
+    }
+
     return {
         PROCESS_TYPE_LABELS,
+        USER_LINK_ACTIONS,
+        userLink,
+        parseUserLink,
+        taskLink,
+        parseTaskLink,
+        searchWithout,
         berlinDateKey,
         canPreviewReschedule,
         accountIdentifierOutcomeMessage,

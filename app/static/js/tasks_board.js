@@ -56,6 +56,12 @@
         query.delete("system");
         window.history.replaceState(null, "", `${window.location.pathname}${query.toString() ? `?${query}` : ""}`);
     }
+    // ?task=<id> (Deep Link, z. B. aus dem Kontrollsystem) öffnet nach dem ersten Laden das Aufgabenmodal, unabhängig
+    // von Filter und Suche. Der Parameter fällt sofort weg, damit Neuladen das Modal nicht wieder öffnet.
+    const linkedTaskId = window.SofaContract.parseTaskLink(window.location.search);
+    if (linkedTaskId !== null) {
+        window.history.replaceState(null, "", `${window.location.pathname}${window.SofaContract.searchWithout(window.location.search, ["task"])}`);
+    }
     let board = null;
     const selected = new Set();
     let anchor = null;
@@ -854,7 +860,11 @@
         setBacklogs(backlogs);
         render();
     });
-    reload();
+    reload().then(() => {
+        if (linkedTaskId === null || loadState !== "ready") return;
+        if (findTask(linkedTaskId)) openDetail(linkedTaskId);
+        else flash(`Aufgabe #${linkedTaskId} ist hier nicht sichtbar.`, "failure");
+    });
     setInterval(() => {
         if (!document.hidden && !detail.isBusy() && !bulkBusy) reload();
     }, REFRESH_MS);
