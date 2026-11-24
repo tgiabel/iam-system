@@ -554,3 +554,9 @@ html[data-theme="servodata"] {
         grid-template-columns: minmax(0, 1fr);
     }
 }
+
+/* Link zur IKS-Konfiguration im Kopf (nur mit SOFA-PAGE-CTRL). */
+.ctl-config-link {
+    color: var(--ui-text);
+    text-decoration: none;
+}

@@ -11,6 +11,7 @@ from unittest.mock import patch
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from app import control_config_mock as config_mock
 from app import control_items_mock as items_mock
 from app import control_system_mock as mock
 from app.authz import require_login
@@ -27,8 +28,8 @@ CONTRACT_HEAD = {
     "run_id", "display_id", "control_type", "title", "subject", "reviewer_role", "my_capacity", "period",
     "status", "board_stage", "created_at", "due_at", "overdue", "progress",
 }
-WISH_HEAD = {"trigger_kind", "started_at", "contributors", "completed", "config_gap"}
-PROGRESS = {"required", "decided", "findings_open", "self_blocked", "findings", "deviations", "alt_open"}
+WISH_HEAD = {"trigger_kind", "started_at", "contributors", "completed", "config_gap", "escalated_at"}
+PROGRESS = {"required", "decided", "findings_open", "self_blocked", "findings", "deviations", "no_decider"}
 
 
 class ControlsModelTests(unittest.TestCase):
@@ -67,27 +68,40 @@ class ControlsMockTests(unittest.TestCase):
             for entry in data["planned"]:
                 self.assertGreater(entry["planned_at"], NOW.date().isoformat())
 
-    def test_visibility_follows_reviewer_role(self):
+    def test_visibility_follows_reviewer_and_deputy_role(self):
         academy = mock.list_runs("akademie", NOW)["items"]
-        self.assertTrue(all(head["my_capacity"] == "REVIEWER" for head in academy))
+        self.assertEqual({head["my_capacity"] for head in academy}, {"REVIEWER", "DEPUTY"},
+                         "Pruefer der eigenen Laeufe, Vertretung ueber Fuehrungskraft (3.6)")
         self.assertLess(len(academy), len(mock.list_runs("admin", NOW)["items"]))
         admin = mock.list_runs("admin", NOW)["items"]
         self.assertTrue(any(head["my_capacity"] is None for head in admin), "Einsicht ueber SOFA-PAGE-CTRL")
 
-    def test_self_affected_training_goes_to_alt_reviewer(self):
+    def test_self_affected_training_goes_to_deputy(self):
         def current(scenario):
             return [h for h in mock.list_runs(scenario, NOW)["items"]
                     if h["subject"]["name"] == "Skill Beschwerde" and h["created_at"].startswith("2026-10")][0]
         academy, leadership = current("akademie"), current("fuehrung")
-        self.assertEqual(academy["progress"]["self_blocked"], 1)
-        self.assertEqual(academy["progress"]["alt_open"], 1)
-        self.assertEqual(leadership["my_capacity"], "ALT_REVIEWER")
-        self.assertEqual((leadership["progress"]["required"], leadership["progress"]["decided"]), (1, 0))
+        self.assertEqual((academy["progress"]["self_blocked"], academy["progress"]["no_decider"]), (1, 0))
+        self.assertEqual(leadership["my_capacity"], "DEPUTY")
+        self.assertEqual(leadership["progress"]["required"], academy["progress"]["required"], "Vertretung sieht den ganzen Lauf")
         detail = mock.run_detail("fuehrung", leadership["run_id"], NOW)
-        self.assertEqual(detail["alt_reviewer_role"]["name"], "Führungskraft")
-        self.assertEqual(detail["alt_reviewer_role"]["open"], 1)
-        self.assertNotIn("Sabine Roth", [p["name"] for p in detail["alt_reviewer_role"]["holders"]], "gesperrte Pruefer")
-        self.assertIn({"code": "alt_open", "count": 1}, detail["actions"]["complete_blockers"])
+        self.assertEqual(detail["deputy_role"]["name"], "Führungskraft")
+        self.assertNotIn("alt_reviewer_role", detail)
+        self.assertEqual({b["code"] for b in detail["actions"]["complete_blockers"]}, {"items_open"})
+
+    def test_escalation_and_menu_count(self):
+        overdue = next(h for h in mock.list_runs("fuehrung", NOW)["items"] if h["overdue"] and h["my_capacity"] == "DEPUTY")
+        self.assertTrue(overdue["escalated_at"] > overdue["due_at"])
+        fresh = next(h for h in mock.list_runs("fuehrung", NOW)["items"] if not h["overdue"])
+        self.assertIsNone(fresh["escalated_at"])
+        heads = mock.list_runs("fuehrung", NOW)["items"]
+        deputy_open = [h for h in heads if h["my_capacity"] == "DEPUTY" and h["status"] != "COMPLETED"]
+        self.assertTrue(any(not h["overdue"] for h in deputy_open))
+        reviewer = [h for h in heads if h["my_capacity"] == "REVIEWER" and h["status"] != "COMPLETED"
+                    and (h["status"] == "AWAITING_UPLOAD" or h["progress"]["required"] - h["progress"]["decided"]
+                         - h["progress"]["self_blocked"] - h["progress"]["no_decider"] > 0)]
+        self.assertEqual(mock.action_count("fuehrung", NOW), len(reviewer) + sum(1 for h in deputy_open if h["overdue"]),
+                         "Vertretung zaehlt nur Ueberfaelliges (1.7)")
 
     def test_completed_run_is_sealed(self):
         head = next(h for h in mock.list_runs("admin", NOW)["items"] if h["status"] == "COMPLETED")
@@ -266,7 +280,7 @@ class ControlItemsMockTests(unittest.TestCase):
         body = {"decision": "DEVIATION", "comment": "Konto gesperrt.", "remedy_action": "OTHER", "remedy_status": "RESOLVED"}
         with self.assertRaises(mock.MockError) as ctx:
             mock.decide("admin", self.run_id, clean["item_id"], body, NOW)
-        self.assertEqual(ctx.exception.code, "flag_required")
+        self.assertEqual(ctx.exception.code, "not_required", "unauffaellig ist keine Pflicht (K6)")
         with self.assertRaises(mock.MockError):
             mock.flag("admin", self.run_id, clean["item_id"], {"note": " "}, NOW)
         flagged = mock.flag("admin", self.run_id, clean["item_id"], {"note": "Austritt bekannt, Konto aktiv."}, NOW)
@@ -289,16 +303,16 @@ class ControlItemsMockTests(unittest.TestCase):
         saved = mock.decide("admin", self.run_id, item["item_id"], {**body, "remedy_status": "RESOLVED"}, NOW)
         self.assertEqual(saved["items"][0]["decision"]["remedy_action"], "DELETION_DONE")
 
-    def test_person_mail_only_to_active_others(self):
-        items = self.items()
-        active = next(i for i in items if (i["payload"].get("sofa") or {}).get("person", {}).get("is_active")
-                      and not i["self_affected"])
-        self.assertEqual(mock.person_mail("admin", self.run_id, active["item_id"], {}, NOW)["to"],
-                         active["payload"]["sofa"]["person"]["name"])
-        own = next(i for i in items if i["self_affected"])
-        with self.assertRaises(mock.MockError) as ctx:
-            mock.person_mail("admin", self.run_id, own["item_id"], {}, NOW)
-        self.assertEqual(ctx.exception.code, "person_unavailable")
+    def test_mail_errors(self):
+        self.assertFalse(hasattr(mock, "person_mail"), "Person anschreiben entfaellt in v1 (K4)")
+        with patch.object(mock, "NO_MAILBOX", {9009}), self.assertRaises(mock.MockError) as ctx:
+            mock.assist("admin", self.run_id, {"user_id": 9009}, NOW)
+        self.assertEqual((ctx.exception.status, ctx.exception.code), (422, "recipient_no_mailbox"))
+        with patch.object(mock, "MAILS_ENABLED", False), self.assertRaises(mock.MockError) as ctx:
+            mock.assist("admin", self.run_id, {"user_id": 9009}, NOW)
+        self.assertEqual((ctx.exception.status, ctx.exception.code), (503, "mail_disabled"))
+        deputy = mock.assist("admin", self.run_id, {"user_id": 9003}, NOW)
+        self.assertEqual(deputy["to"], "Petra Lindner", "Vertretung gehoert zum Kreis (3.6)")
 
     def test_task_reminder_note_fits_task_log(self):
         item = next(i for i in self.items() if ((i["payload"].get("sofa") or {}).get("task") or {}).get("status") not in (None, "DONE"))
@@ -307,6 +321,8 @@ class ControlItemsMockTests(unittest.TestCase):
         with self.assertRaises(mock.MockError) as ctx:
             mock.task_reminder("admin", self.run_id, item["item_id"], {"message": "x" * 250}, NOW)
         self.assertEqual(ctx.exception.code, "too_long")
+        self.assertEqual(ctx.exception.extra["limit"], 255 - len(result["note"]) + len("Bitte bis Freitag."),
+                         "limit = Zeichen fuer den eigenen Text (P5)")
 
 class ControlProcessMockTests(unittest.TestCase):
     """Prozesskontrolle (6.2): ein Entzugsprozess je Position, Vorpruefung, Katalog und gemeinsame Bewertung."""
@@ -380,8 +396,10 @@ class ControlProcessMockTests(unittest.TestCase):
             self.assertEqual(error.exception.code, code)
         clean = next(i for i in self.items() if not i["finding_code"])
         with self.assertRaises(mock.MockError) as error:
-            mock.decide_bulk("fuehrung", self.run_id, {**body, "item_ids": [clean["item_id"]]}, NOW)
-        self.assertEqual(error.exception.code, "mixed_findings", "vorgepruefte Positionen nicht gemeinsam bewerten")
+            mock.decide_bulk("fuehrung", self.run_id, {**body, "item_ids": [clean["item_id"], late[0]["item_id"]]}, NOW)
+        self.assertEqual(error.exception.code, "mixed_findings", "kein Befund zaehlt als eigener Wert (K6)")
+        alone = mock.decide_bulk("fuehrung", self.run_id, {**body, "item_ids": [clean["item_id"]]}, NOW)
+        self.assertEqual(alone["results"][0]["code"], "not_required", "vorgepruefte Positionen sind keine Pflicht")
 
     def test_complete_confirms_prechecked(self):
         for item in self.items():
@@ -400,17 +418,12 @@ class ControlProcessMockTests(unittest.TestCase):
         self.assertEqual(sum(1 for row in rows if ";PRECHECKED;" in row), clean)
         self.assertTrue(all("Petra Lindner" in row for row in rows if ";PRECHECKED;" in row))
 
-    def test_contacts_reach_initiator_and_open_task(self):
+    def test_reminder_reaches_open_task(self):
         overdue = next(i for i in self.open_items("OPEN_OVERDUE")
                        if any(t["status"] == "OPEN" for t in i["payload"]["tasks"]))
         task = next(t for t in overdue["payload"]["tasks"] if t["status"] == "OPEN")
         reminder = mock.task_reminder("fuehrung", self.run_id, overdue["item_id"], {"task_id": task["id"]}, NOW)
         self.assertEqual((reminder["task_id"], reminder["target"]), (task["id"], "backlog"))
-        mail = mock.person_mail("fuehrung", self.run_id, overdue["item_id"], {"target": "initiator"}, NOW)
-        self.assertEqual(mail["to"], overdue["payload"]["process"]["initiator"]["name"])
-        with self.assertRaises(mock.MockError) as error:
-            mock.person_mail("fuehrung", self.run_id, overdue["item_id"], {}, NOW)
-        self.assertEqual(error.exception.code, "person_unavailable", "ausgetretene Person nicht anschreiben")
 
     def test_task_logs_explain_lateness(self):
         late = self.open_items("LATE")[0]
@@ -472,30 +485,40 @@ class ControlRoleMockTests(unittest.TestCase):
         self.assertEqual(detail["evidence"]["processes"], kinds.count("PROCESS"))
         self.assertEqual(detail["evidence"]["removed"], 2)
 
-    def test_package_change_reaches_existing_holders(self):
+    def test_package_drift_at_freeze(self):
         items = self.items()
-        changes = next(i for i in items if i["item_kind"] == "CONTENT")["payload"]["changes"]
-        added = next(c for c in changes if c["action"] == "ADDED")
-        current = [i for i in items if i["item_kind"] == "ASSIGNMENT" and i["payload"]["status"] != "REVOKED"]
-        states = {}
-        for item in current:
-            entry = next(e for e in item["payload"]["package_rollout"] if e["action"] == "ADDED")
-            states.setdefault(entry["state"], []).append(item)
-            later = item["payload"]["assigned_at"] > added["at"]
-            self.assertEqual(entry["state"] == "WITH_ROLE", later, "nach der Aenderung zugewiesen: kommt mit der Zuweisung")
-        summary = added["reevaluation"]
-        self.assertEqual({k: summary[k] for k in ("done", "open", "skipped", "missing")},
-                         {"done": len(states["DONE"]), "open": 1, "skipped": 1, "missing": 2})
-        self.assertTrue(all(i["finding_code"] == "PACKAGE_NOT_APPLIED" for i in states["MISSING"]), "fehlt = Befund")
-        self.assertIsNone(states["OPEN"][0]["finding_code"], "Nachzug laeuft = Hinweis")
-        skipped = states["SKIPPED"][0]
-        self.assertEqual(skipped["payload"]["package_rollout"][-1]["skip_reason"], "role_removal_planned")
+        content = next(i for i in items if i["item_kind"] == "CONTENT")["payload"]
+        drift = {i["payload"]["person"]["name"]: i for i in items if i["item_kind"] == "ASSIGNMENT" and i["payload"]["package_drift"]}
+        states = sorted((e["action"], e["state"]) for i in drift.values() for e in i["payload"]["package_drift"])
+        self.assertEqual(states, [("GRANT", "MISSING"), ("GRANT", "MISSING"), ("GRANT", "SKIPPED"), ("REVOKE", "MISSING")])
+        for item in drift.values():
+            entry = item["payload"]["package_drift"][0]
+            if entry["state"] == "MISSING":
+                self.assertEqual((item["finding_code"], entry["task"]), ("PACKAGE_NOT_APPLIED", None), "fehlt = Befund")
+            else:
+                self.assertEqual((item["finding_code"], entry["skip_reason"]), (None, "in_process"), "uebersprungen = Hinweis")
+                self.assertEqual(entry["task"]["status"], "IN_PROGRESS")
+        overdue = next(i for i in items if i["finding_code"] == "REVOCATION_OVERDUE")
+        self.assertEqual(overdue["payload"]["package_drift"], [], "ganz uebersprungene Personen ohne Drift (K1)")
+        self.assertEqual(sorted((line["action"], line["missing"], line["skipped"]) for line in content["drift_summary"]),
+                         [("GRANT", 2, 1), ("REVOKE", 1, 0)])
+        self.assertTrue(all("reevaluation" not in change for change in content["changes"]))
         ids = [i["item_id"] for i in items if i["finding_code"] == "PACKAGE_NOT_APPLIED"]
         saved = mock.decide_bulk("akademie", self.skill, {**self.body("REEVALUATE"), "item_ids": ids}, NOW)
         self.assertTrue(all(entry["ok"] for entry in saved["results"]), "gemeinsam bewerten")
         with self.assertRaises(mock.MockError) as error:
             mock.decide("akademie", self.skill, ids[0], self.body("APPLIED_SINCE", "INITIATED"), NOW)
         self.assertEqual(error.exception.code, "remedy_status_invalid")
+
+    def test_catalog_comes_with_the_run(self):
+        catalog = mock.run_detail("akademie", self.skill, NOW)["catalog"]
+        self.assertEqual(catalog["REVOCATION_OVERDUE"]["actions"][0], {"code": "DONE_SINCE", "status": "RESOLVED"})
+        self.assertEqual(catalog["REVOCATION_OVERDUE"]["actions"][-1], {"code": "OTHER", "status": None})
+        self.assertTrue(catalog["SELF_INITIATED"]["confirm"])
+        self.assertEqual([a["code"] for a in catalog["FLAG_CONTENT"]["actions"]], ["PACKAGE_CHANGE", "OTHER"])
+        primary = _system_run("fuehrung", "Verwaltungsleitung", "OPEN")["run_id"]
+        self.assertEqual([a["code"] for a in mock.run_detail("fuehrung", primary, NOW)["catalog"]["FLAG"]["actions"]],
+                         ["ROLE_CHANGE", "OFFBOARDING", "OTHER"], "Hauptrollen-Regel schon aufgeloest")
 
     def test_inheritance_and_primary_role(self):
         run_id = _system_run("fuehrung", "Verwaltungsleitung", "OPEN")["run_id"]
@@ -515,25 +538,27 @@ class ControlRoleMockTests(unittest.TestCase):
             mock.decide("fuehrung", run_id, own["item_id"], {"decision": "CONFIRMED"}, NOW)
         self.assertEqual(error.exception.code, "self_affected")
 
-    def test_self_affected_goes_to_alt_reviewer(self):
-        own = next(i for i in self.items() if i["alt_reviewer_role"])
-        self.assertEqual((own["self_affected"], own["can_decide"]), (True, False))
+    def test_self_affected_goes_to_deputy(self):
+        own = next(i for i in self.items() if i["self_affected"] and i["decision_required"])
+        self.assertFalse(own["can_decide"])
         with self.assertRaises(mock.MockError) as error:
             mock.decide("akademie", self.skill, own["item_id"], {"decision": "CONFIRMED"}, NOW)
         self.assertEqual(error.exception.code, "self_affected")
-        alt_items = self.items("fuehrung")
-        self.assertEqual([i["item_id"] for i in alt_items if i["can_decide"]], [own["item_id"]], "Vertretung nur ihre Position")
-        other = next(i for i in alt_items if i["decision_required"] and not i["alt_reviewer_role"])
-        with self.assertRaises(mock.MockError) as error:
-            mock.decide("fuehrung", self.skill, other["item_id"], {"decision": "CONFIRMED"}, NOW)
-        self.assertEqual(error.exception.code, "not_reviewer")
+        deputy_items = self.items("fuehrung")
+        decidable = [i for i in deputy_items if i["decision_required"] and not i["self_affected"]]
+        self.assertTrue(all(i["can_decide"] for i in decidable), "Vertretung mit allen Rechten (3.6)")
         saved = mock.decide("fuehrung", self.skill, own["item_id"], {"decision": "CONFIRMED"}, NOW)
-        self.assertEqual(saved["run"]["alt_reviewer_role"]["open"], 0)
-        with self.assertRaises(mock.MockError) as error:
-            mock.complete("fuehrung", self.skill, None, NOW)
-        self.assertEqual(error.exception.code, "not_reviewer", "Vertretung schliesst nicht ab")
+        self.assertEqual(saved["items"][0]["decision"]["by"]["name"], "Petra Lindner")
         academy = mock.run_detail("akademie", self.skill, NOW)["progress"]
-        self.assertEqual((academy["self_blocked"], academy["alt_open"]), (0, 0))
+        self.assertEqual((academy["self_blocked"], academy["no_decider"]), (0, 0))
+
+    def test_no_decider_without_cascade(self):
+        holders = {**mock.HOLDERS, 3: ()}  # Vertretung ohne Inhaber: niemand entscheidet die eigene Schulung
+        with patch.object(mock, "HOLDERS", holders):
+            detail = mock.run_detail("akademie", self.skill, NOW)
+        self.assertEqual(detail["progress"]["no_decider"], 1)
+        self.assertIn({"code": "no_decider", "count": 1}, detail["actions"]["complete_blockers"])
+        self.assertEqual(detail["config_gap"], {"code": "no_decider"})
 
     def test_mutual_homeoffice(self):
         run_id = _system_run("fuehrung", "Homeoffice", "OPEN")["run_id"]
@@ -546,26 +571,27 @@ class ControlRoleMockTests(unittest.TestCase):
                       and i["payload"]["person"]["id"] == 9002)
         self.assertEqual(martin["decision"]["by"]["name"], "Petra Lindner")
 
-    def test_bulk_confirm_only_clean_own_positions(self):
+    def test_confirm_selection_via_bulk(self):
         items = self.items()
         clean = [i["item_id"] for i in items if i["can_decide"] and not i["finding_code"] and not i["decision"]
                  and i["item_kind"] == "ASSIGNMENT"][:3]
         finding = next(i["item_id"] for i in items if i["finding_code"] and not i["decision"])
-        own = next(i["item_id"] for i in items if i["alt_reviewer_role"])
-        info = next(i["item_id"] for i in items if i["item_kind"] == "ASSIGNMENT" and not i["decision_required"])
-        result = mock.bulk_confirm("akademie", self.skill, {"item_ids": clean + [finding, own, info]}, NOW)
+        own = next(i["item_id"] for i in items if i["self_affected"] and i["decision_required"])
+        info = next(i["item_id"] for i in items if i["item_kind"] == "ASSIGNMENT" and not i["decision_required"] and not i["finding_code"])
+        result = mock.decide_bulk("akademie", self.skill, {"decision": "CONFIRMED", "item_ids": clean + [own, info]}, NOW)
         codes = {entry["item_id"]: entry.get("code") for entry in result["results"]}
         self.assertTrue(all(codes[item_id] is None for item_id in clean))
-        self.assertEqual((codes[finding], codes[own], codes[info]), ("finding_present", "self_affected", "not_required"))
+        self.assertEqual((codes[own], codes[info]), ("self_affected", "not_required"))
         self.assertTrue(all(i["decision"]["by"]["name"] == "Sabine Roth" and i["decision"]["value"] == "CONFIRMED"
                             for i in result["items"]), "je Position mit Bearbeiter")
         with self.assertRaises(mock.MockError) as error:
-            mock.bulk_confirm("akademie", self.skill, {"item_ids": []}, NOW)
-        self.assertEqual(error.exception.code, "items_invalid")
-        process_run = _system_run("fuehrung", "Entzüge", "OPEN")["run_id"]
-        with self.assertRaises(mock.MockError) as error:
-            mock.bulk_confirm("fuehrung", process_run, {"item_ids": [1]}, NOW)
-        self.assertEqual(error.exception.code, "not_role_control")
+            mock.decide_bulk("akademie", self.skill, {"decision": "CONFIRMED", "item_ids": clean[:1] + [finding]}, NOW)
+        self.assertEqual(error.exception.code, "mixed_findings", "kein Befund und Befund nicht gemischt (K6)")
+        flagged = next(i["item_id"] for i in self.items() if i["can_decide"] and not i["finding_code"] and not i["decision"]
+                       and i["item_kind"] == "ASSIGNMENT")
+        mock.flag("akademie", self.skill, flagged, {"note": "Wechsel geplant"}, NOW)
+        result = mock.decide_bulk("akademie", self.skill, {"decision": "CONFIRMED", "item_ids": [flagged]}, NOW)
+        self.assertEqual(result["results"][0]["code"], "confirm_not_allowed")
 
     def test_catalog_and_flags(self):
         items = self.items()
@@ -605,10 +631,11 @@ class ControlRoleMockTests(unittest.TestCase):
                 body = self.body(action, mock.FIXED_STATUS.get(action, "INITIATED"))
             mock.decide("akademie", self.skill, item["item_id"], body, NOW)
         blockers = mock.run_detail("akademie", self.skill, NOW)["actions"]["complete_blockers"]
-        self.assertEqual({b["code"] for b in blockers}, {"items_open", "alt_open"}, "die Vertretung fehlt noch")
-        own = next(i for i in self.items("fuehrung") if i["can_decide"])
+        self.assertEqual(blockers, [{"code": "items_open", "count": 1}], "die eigene Schulung fehlt noch")
+        own = next(i for i in self.items("fuehrung") if i["can_decide"] and not i["decision"])
         mock.decide("fuehrung", self.skill, own["item_id"], {"decision": "CONFIRMED"}, NOW)
-        done = mock.complete("akademie", self.skill, None, NOW)
+        done = mock.complete("fuehrung", self.skill, None, NOW)
+        self.assertEqual(done["completed"]["by"], "Petra Lindner", "Vertretung darf abschliessen (3.6)")
         self.assertEqual(len(done["integrity"]["seal_digest"]), 64)
         _, content = mock.evidence_archive("akademie", self.skill, NOW)
         with zipfile.ZipFile(io.BytesIO(content)) as archive:
@@ -741,18 +768,96 @@ class ControlsMockRouterTests(unittest.TestCase):
         self.assertEqual(saved.json()["run"]["progress"]["decided"], head["progress"]["decided"] + len(late))
 
 
+    def test_config_routes(self):
+        config_mock.reset()
+        self.addCleanup(config_mock.reset)
+        self.assertEqual(self.client.get("/api/controls-mock/config", params={"scenario": "fuehrung"}).status_code, 403)
+        bad = self.client.put("/api/controls-mock/config", params={"scenario": "admin"},
+                              json={"entries": [{"subject_key": "role:14", "control_interval": "WEEKLY"}]})
+        self.assertEqual((bad.status_code, bad.json()["detail"]["errors"][0]["field"]), (422, "control_interval"))
+        monthly = self.client.put("/api/controls-mock/config", params={"scenario": "admin"},
+                                  json={"entries": [{"subject_key": "system:101", "control_interval": "MONTHLY"}]}).json()
+        system = next(row for row in monthly["systems"] if row["id"] == 101)
+        self.assertEqual((system["control_interval"], system["next_run"][8:]), ("MONTHLY", "01"), "Monat ist ein Turnus")
+        saved = self.client.put("/api/controls-mock/config", params={"scenario": "admin"},
+                                json={"entries": [{"subject_key": "role:14", "control_interval": "NONE"}]})
+        self.assertEqual(saved.status_code, 200)
+        logs = self.client.get("/api/controls-mock/config/logs", params={"scenario": "admin"}).json()
+        self.assertEqual(logs["items"][0]["new_value"], "NONE")
+
     def test_role_window_routes(self):
         head = _system_run("akademie", "Skill Beschwerde", "OPEN")
         base = f"/api/controls-mock/runs/{head['run_id']}"
         params = {"scenario": "akademie"}
         items = self.client.get(f"{base}/items", params=params).json()["items"]
         clean = [i["item_id"] for i in items if i["can_decide"] and not i["finding_code"] and not i["decision"]]
-        saved = self.client.post(f"{base}/decisions/bulk-confirm", params=params, json={"item_ids": clean})
+        saved = self.client.post(f"{base}/decisions/bulk", params=params, json={"item_ids": clean, "decision": "CONFIRMED"})
         self.assertEqual(saved.status_code, 200)
         self.assertEqual(saved.json()["run"]["progress"]["decided"], head["progress"]["decided"] + len(clean))
-        own = next(i for i in items if i["alt_reviewer_role"])
+        self.assertEqual(self.client.post(f"{base}/decisions/bulk-confirm", params=params, json={}).status_code, 404)
+        self.assertEqual(set(self.client.get(f"{base}/items", params=params).json()), {"items"}, "K7")
+        own = next(i for i in items if i["self_affected"] and i["decision_required"])
         denied = self.client.put(f"{base}/items/{own['item_id']}/decision", params=params, json={"decision": "CONFIRMED"})
         self.assertEqual((denied.status_code, denied.json()["detail"]["code"]), (403, "self_affected"))
+
+
+class ControlConfigMockTests(unittest.TestCase):
+    def setUp(self):
+        config_mock.reset()
+        self.addCleanup(config_mock.reset)
+
+    def row(self, data, key):
+        rows = data["roles"] + data["systems"] + [data["process"]]
+        return next(row for row in rows if row["subject_key"] == key)
+
+    def test_only_with_overview_right(self):
+        with self.assertRaises(mock.MockError) as denied:
+            config_mock.get_config("akademie")
+        self.assertEqual(denied.exception.status, 403)
+        self.assertIn("roles", config_mock.get_config("admin"))
+
+    def test_rows_show_deputy_gaps_and_inactive(self):
+        data = config_mock.get_config("admin")
+        skill = self.row(data, "role:14")
+        # Vertretung = Prüferrolle der Prüferrolle (finales Konzept 1.5): Akademieleitung → Führungskraft.
+        self.assertEqual((skill["control_role"]["name"], skill["deputy_role"]["name"]), ("Akademieleitung", "Führungskraft"))
+        self.assertEqual((skill["type"], skill["gaps"]), ("SKILL", []))
+        self.assertTrue(skill["next_run"])
+        self.assertEqual(self.row(data, "role:1")["gaps"], ["control_role_without_holders"])  # Betriebsrat ohne Inhaber
+        self.assertEqual(self.row(data, "role:33")["gaps"], ["no_control_role", "no_interval"])
+        extern = self.row(data, "role:34")
+        self.assertEqual((extern["control_interval"], extern["gaps"], extern["next_run"]), ("NONE", [], None))
+        self.assertEqual(self.row(data, "system:106")["gaps"], ["no_account_resource"])
+        self.assertEqual(self.row(data, "system:101")["protection"], "CRITICAL")
+        self.assertEqual(data["process"]["control_interval"], "QUARTERLY")
+
+    def test_put_all_or_nothing_with_log(self):
+        with self.assertRaises(mock.MockError) as denied:
+            config_mock.put_config("akademie", {"entries": [{"subject_key": "role:14", "control_interval": "ANNUAL"}]})
+        self.assertEqual(denied.exception.status, 403)
+        with self.assertRaises(mock.MockError) as invalid:
+            config_mock.put_config("admin", {"entries": [
+                {"subject_key": "role:14", "control_interval": "ANNUAL"},
+                {"subject_key": "role:13", "control_role_id": 13},
+                {"subject_key": "system:999", "control_interval": "NONE"},
+            ]})
+        self.assertEqual(invalid.exception.code, "config_invalid")
+        self.assertEqual([error["code"] for error in invalid.exception.extra["errors"]],
+                         ["control_role_self", "subject_not_found"])
+        self.assertEqual(self.row(config_mock.get_config("admin"), "role:14")["control_interval"], "QUARTERLY")
+        data = config_mock.put_config("admin", {"entries": [
+            {"subject_key": "role:33", "control_role_id": 3, "control_interval": "SEMIANNUAL"},
+            {"subject_key": "system:107", "control_role_id": 35, "control_interval": "QUARTERLY", "control_list_source": " IT "},
+            {"subject_key": "settings", "completion_days": 21},
+        ]})
+        council = self.row(data, "role:33")
+        self.assertEqual((council["control_role"]["name"], council["deputy_role"]["name"], council["gaps"]),
+                         ("Führungskraft", "Betriebsrat", []))
+        self.assertEqual(self.row(data, "system:107")["control_list_source"], "IT")
+        self.assertEqual(data["settings"]["completion_days"], 21)
+        logs = config_mock.get_logs("admin")["items"]
+        self.assertEqual(len(logs), 6)
+        self.assertEqual((logs[0]["subject"], logs[0]["field"], logs[0]["new_value"]), ("Einstellungen", "completion_days", 21))
 
 
 class ControlsPageTests(unittest.TestCase):
@@ -762,24 +867,35 @@ class ControlsPageTests(unittest.TestCase):
 
     def test_page_only_as_mock_in_development(self):
         with patch.dict(os.environ, {"APP_ENV": "production"}):
-            response = self.client.get("/controls", params={"mock": "admin"}, follow_redirects=False)
-        self.assertEqual(response.status_code, 307)
+            response = self.client.get("/iks", params={"mock": "admin"}, follow_redirects=False)
+        self.assertEqual((response.status_code, response.headers["location"]), (307, "/reports/iks"),
+                         "ohne Mock bleibt /iks beim IKS-Werkzeug, bis es abgeloest ist")
         with patch.dict(os.environ, {"APP_ENV": "development"}):
-            html = self.client.get("/controls", params={"mock": "admin"}).text
+            html = self.client.get("/iks", params={"mock": "admin"}).text
         page = json.loads(html.split('id="controls-page-data">', 1)[1].split("</script>", 1)[0])
         self.assertEqual(page["mock"], "admin")
         self.assertTrue(page["can_admin"])
         self.assertIn('data-nav-target="controls"', html)
-        self.assertIn('href="/controls?mock=admin"', html)
+        self.assertIn('href="/iks?mock=admin"', html)
 
     def test_control_window_only_as_mock(self):
         with patch.dict(os.environ, {"APP_ENV": "production"}):
-            response = self.client.get("/controls/4116", params={"mock": "admin"}, follow_redirects=False)
+            response = self.client.get("/iks/4116", params={"mock": "admin"}, follow_redirects=False)
         self.assertEqual(response.status_code, 307)
         with patch.dict(os.environ, {"APP_ENV": "development"}):
-            html = self.client.get("/controls/4116", params={"mock": "admin"}).text
+            html = self.client.get("/iks/4116", params={"mock": "admin"}).text
         page = json.loads(html.split('id="control-run-data">', 1)[1].split("</script>", 1)[0])
         self.assertEqual((page["run_id"], page["me"]["name"], page["can_edit_accounts"]), (4116, "Kai Seidel", True))
+
+    def test_config_page_only_with_overview_right(self):
+        with patch.dict(os.environ, {"APP_ENV": "production"}):
+            response = self.client.get("/iks/config", params={"mock": "admin"}, follow_redirects=False)
+        self.assertEqual(response.status_code, 307)
+        with patch.dict(os.environ, {"APP_ENV": "development"}):
+            denied = self.client.get("/iks/config", params={"mock": "akademie"}, follow_redirects=False)
+            html = self.client.get("/iks/config", params={"mock": "admin"}).text
+        self.assertEqual(denied.headers["location"], "/iks?mock=akademie")
+        self.assertIn('id="control-config-data"', html)
 
     def test_no_menu_entry_elsewhere(self):
         self.assertNotIn('data-nav-target="controls"', self.client.get("/").text)

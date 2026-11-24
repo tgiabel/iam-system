@@ -2559,28 +2559,31 @@ th.ctr-seam[aria-sort="none"] .ui-table-sort-button [data-sort-indicator]::after
     display: none;
 }
 
-/* Paket-Neubewertung: Bilanz je Änderung in der Leiste, Stand je Zuweisung in Tabelle und Details. */
-.crl-rollout {
+/* Paket-Drift (3.1): Bilanz je Ressource in der Leiste, Stand je Zuweisung in Tabelle und Details. */
+.crl-drift {
     margin: 0.2rem 0 0;
     color: var(--ui-text);
     font-size: 0.84rem;
 }
 
-.crl-rollout .is-open,
-.crl-rollout-line.is-open,
-.crl-rollout-hint {
+.crl-drift .is-skipped,
+.crl-drift-line.is-skipped,
+.crl-drift-hint {
     color: var(--ui-blue-text);
 }
 
-.crl-rollout .is-missing,
-.crl-rollout.is-missing,
-.crl-rollout-line.is-missing {
+.crl-drift .is-missing,
+.crl-drift-line.is-missing {
     color: var(--ui-red-text);
     font-weight: 600;
 }
 
-.crl-rollout-line {
+.crl-drift-line {
     display: block;
+}
+
+.crl-drift-show {
+    margin-top: 0.4rem;
 }
 
 /* Ohne Platz für die Prozessspalte: Prozesse nur in den Details der Zeile (Zähler in der Spalte Zuweisung). */

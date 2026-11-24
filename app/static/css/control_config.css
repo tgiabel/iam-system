@@ -1,0 +1,715 @@
+/* IKS-Konfiguration (/controls/config): eigenes Raster statt ui-table. Gruppen als ruhige Karten, Zeilen im
+   gemeinsamen Spaltenraster (--ccf-grid), Inhaber als Kreise, Turnus als Takt aus vier Quartalsstrichen.
+   Farben und Flächen aus ui.css; alle Flächen deckend. */
+
+.ccf-board {
+    --ccf-grid: 2.4rem minmax(11rem, 1.15fr) minmax(13rem, 1.3fr) minmax(12rem, 1.1fr) 9rem 6.5rem;
+    --ccf-line: color-mix(in srgb, var(--ui-border) 70%, var(--ui-surface-card));
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+    overflow-y: auto;
+    padding: 0 0.1rem 5.5rem;
+}
+
+.ccf-board.is-system {
+    --ccf-grid: 2.4rem minmax(11rem, 1.1fr) minmax(13rem, 1.3fr) minmax(11rem, 1fr) 9rem minmax(8rem, 0.8fr) 7.5rem;
+}
+
+.ccf-board.is-process {
+    --ccf-grid: 2.4rem minmax(11rem, 1.15fr) minmax(13rem, 1.3fr) minmax(12rem, 1.1fr) 9rem;
+}
+
+/* Spaltennamen: schmale, deckende Leiste, bleibt beim Scrollen oben. */
+.ccf-cols {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    display: grid;
+    grid-template-columns: var(--ccf-grid);
+    align-items: center;
+    padding: 0.45rem 0.85rem;
+    border: 1px solid var(--ui-border);
+    border-radius: 999px;
+    background: var(--ui-surface-card);
+    color: var(--ui-text-muted);
+    font-size: 0.74rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+}
+
+.ccf-cols .ccf-col-size,
+.ccf-row .ccf-col-size {
+    text-align: right;
+}
+
+/* ---------- Gruppe ---------- */
+
+.ccf-group {
+    flex: none;
+    border: 1px solid var(--ui-border);
+    border-radius: var(--ui-radius-md);
+    background: var(--ui-surface-card);
+    box-shadow: var(--ui-shadow-sm);
+    overflow: hidden;
+}
+
+.ccf-group-head {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.7rem 1rem 0.6rem 0.85rem;
+}
+
+.ccf-group-head .ccf-col-state {
+    width: 2.4rem;
+    flex: none;
+}
+
+.ccf-group-head h2 {
+    display: inline-flex;
+    align-items: center;
+    margin: 0;
+    color: var(--ui-text-strong);
+    font-size: 1rem;
+    font-weight: 700;
+}
+
+.ccf-group-count {
+    padding: 0.05rem 0.5rem;
+    border-radius: 999px;
+    background: var(--ui-surface-soft);
+    color: var(--ui-text-muted);
+    font-size: 0.78rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Zustand der Gruppe als feiner Balken: aktiv, Lücke, ohne Kontrolle. */
+.ccf-group-bar {
+    display: flex;
+    gap: 2px;
+    width: 5.5rem;
+    height: 0.32rem;
+    margin-left: auto;
+    border-radius: 999px;
+    overflow: hidden;
+}
+
+.ccf-group-bar i { min-width: 0.3rem; }
+.ccf-group-bar .is-ok { background: var(--ui-green-text); }
+.ccf-group-bar .is-gap { background: var(--ui-red-text); }
+.ccf-group-bar .is-off { background: var(--ui-border-strong); }
+
+.ccf-level {
+    width: 0.6rem;
+    height: 0.6rem;
+    margin-right: 0.55rem;
+    border-radius: 50%;
+    background: var(--ui-border-strong);
+}
+
+.ccf-level-critical { background: var(--ui-red-text); }
+.ccf-level-elevated { background: var(--ui-orange-text); }
+.ccf-level-low { background: var(--ui-green-text); }
+
+/* ---------- Zeile ---------- */
+
+.ccf-row {
+    display: grid;
+    grid-template-columns: var(--ccf-grid);
+    align-items: center;
+    min-height: 3.1rem;
+    padding: 0 0.85rem;
+    border-top: 1px solid var(--ccf-line);
+    transition: opacity 0.15s ease, background-color 0.15s ease;
+}
+
+.ccf-group > .ccf-row:first-child {
+    border-top: 0;
+}
+
+.ccf-row:hover {
+    background: color-mix(in srgb, var(--ui-surface-soft) 70%, var(--ui-surface-card));
+}
+
+.ccf-row.is-selected {
+    background: color-mix(in srgb, var(--color-primary) 8%, var(--ui-surface-card));
+}
+
+/* Lücke: Kante links in Rot. */
+.ccf-row.is-gap {
+    box-shadow: inset 3px 0 0 var(--ui-red-text);
+}
+
+/* Keine Kontrolle: alles außer dem Punkt blass. */
+.ccf-row.is-off > .ccf-cell:not(.ccf-col-state) {
+    opacity: 0.42;
+}
+
+/* Fokus auf eine Prüferrolle: ihre Zeilen bleiben, der Rest tritt zurück. */
+.ccf-board.is-focus .ccf-row:not(.is-match) {
+    opacity: 0.32;
+}
+
+.ccf-board.is-focus .ccf-row.is-match {
+    background: color-mix(in srgb, var(--color-primary) 6%, var(--ui-surface-card));
+}
+
+.ccf-cell {
+    min-width: 0;
+    padding-right: 0.75rem;
+}
+
+.ccf-name {
+    color: var(--ui-text-strong);
+    font-weight: 650;
+}
+
+.ccf-code {
+    margin-left: 0.5rem;
+    color: var(--ui-text-muted);
+    font-size: 0.74rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+}
+
+.ccf-soft,
+.ccf-none {
+    color: var(--ui-text-muted);
+}
+
+.ccf-none {
+    opacity: 0.6;
+}
+
+.ccf-size {
+    color: var(--ui-text-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.ccf-ident {
+    padding: 0.12rem 0.45rem;
+    border-radius: 6px;
+    background: var(--ui-surface-soft);
+    color: var(--ui-text-muted);
+    font-size: 0.76rem;
+}
+
+/* ---------- Zustandspunkt, beim Wählen ein Kästchen ---------- */
+
+.ccf-state {
+    position: relative;
+    display: inline-grid;
+    place-items: center;
+    width: 1.25rem;
+    height: 1.25rem;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+}
+
+.ccf-state::before {
+    content: "";
+    width: 0.55rem;
+    height: 0.55rem;
+    border-radius: 50%;
+    background: var(--ui-green-text);
+}
+
+.ccf-state.is-gap::before { background: var(--ui-red-text); }
+
+.ccf-state.is-off::before {
+    background: transparent;
+    box-shadow: inset 0 0 0 1.5px var(--ui-border-strong);
+}
+
+/* Gruppenkopf: immer als Kästchen, ohne Punkt. */
+.ccf-state.is-group::before,
+.ccf-state.is-some::before,
+.ccf-state.is-all::before {
+    display: none;
+}
+
+/* Wählbar: beim Überfahren der Zeile bzw. sobald etwas gewählt ist, wird aus dem Punkt ein Kästchen. */
+.ccf-board.is-editable button.ccf-state {
+    cursor: pointer;
+}
+
+.ccf-board.is-editable .ccf-row:hover .ccf-state,
+.ccf-board.has-selection .ccf-row .ccf-state,
+.ccf-board.is-editable .ccf-group-head .ccf-state {
+    box-shadow: inset 0 0 0 1.5px var(--ui-border-strong);
+}
+
+.ccf-board.is-editable .ccf-row:hover .ccf-state::before,
+.ccf-board.has-selection .ccf-row .ccf-state::before {
+    width: 0.4rem;
+    height: 0.4rem;
+}
+
+.ccf-state[aria-pressed="true"],
+.ccf-state.is-some {
+    box-shadow: none !important;
+    background: var(--color-primary);
+}
+
+.ccf-state[aria-pressed="true"]::before,
+.ccf-state.is-some::before {
+    display: block;
+    width: 0.55rem !important;
+    height: 0.3rem !important;
+    border: solid var(--ui-surface-card);
+    border-width: 0 0 2px 2px;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    transform: translateY(-1px) rotate(-45deg);
+}
+
+.ccf-state.is-some::before {
+    width: 0.55rem !important;
+    height: 0 !important;
+    border-width: 0 0 2px;
+    transform: none;
+}
+
+/* ---------- Personen und Rollen ---------- */
+
+.ccf-person {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    max-width: 100%;
+    padding: 0.2rem 0.6rem 0.2rem 0.2rem;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    background: none;
+    color: var(--ui-text-strong);
+    font: inherit;
+    text-align: left;
+}
+
+.ccf-person-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+button.ccf-person[data-edit] {
+    cursor: pointer;
+}
+
+button.ccf-person[data-edit]:hover,
+button.ccf-person[aria-expanded="true"] {
+    border-color: var(--ui-border);
+    background: var(--ui-surface-card);
+}
+
+.ccf-person.is-deputy {
+    color: var(--ui-text-muted);
+    font-size: 0.92rem;
+}
+
+.ccf-avatars {
+    display: inline-flex;
+    flex: none;
+}
+
+.ccf-avatar {
+    display: inline-grid;
+    place-items: center;
+    width: 1.7rem;
+    height: 1.7rem;
+    margin-left: -0.4rem;
+    border: 2px solid var(--ui-surface-card);
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--color-primary) 16%, var(--ui-surface-card));
+    color: var(--color-primary);
+    font-size: 0.62rem;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+}
+
+.ccf-avatar:first-child {
+    margin-left: 0;
+}
+
+.ccf-avatar.is-sm {
+    width: 1.35rem;
+    height: 1.35rem;
+    margin-left: -0.35rem;
+    background: var(--ui-surface-soft);
+    color: var(--ui-text-muted);
+    font-size: 0.54rem;
+}
+
+.ccf-avatar.is-sm:first-child {
+    margin-left: 0;
+}
+
+.ccf-avatar.is-more {
+    background: var(--ui-surface-soft);
+    color: var(--ui-text-muted);
+}
+
+/* Niemand hält die Rolle: gestrichelter roter Kreis. */
+.ccf-avatar.is-empty {
+    border: 1.5px dashed var(--ui-red-text);
+    background: transparent;
+}
+
+/* Fehlende Angabe als gestrichelter Platzhalter. */
+.ccf-slot {
+    display: inline-grid;
+    place-items: center;
+    min-width: 2.4rem;
+    height: 1.7rem;
+    padding: 0 0.6rem;
+    border: 1.5px dashed var(--ui-border-strong);
+    border-radius: 999px;
+    background: none;
+    color: var(--ui-text-muted);
+    font: inherit;
+    font-weight: 800;
+}
+
+.ccf-slot.is-gap {
+    border-color: var(--ui-red-text);
+    color: var(--ui-red-text);
+}
+
+button.ccf-slot[data-edit] {
+    cursor: pointer;
+}
+
+button.ccf-slot[data-edit]:hover {
+    background: var(--ui-red-bg);
+}
+
+/* ---------- Takt: zwölf Monate ---------- */
+
+.ccf-cadence {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.3rem 0.55rem 0.3rem 0.4rem;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    background: none;
+    color: var(--ui-text);
+    font: inherit;
+    font-size: 0.9rem;
+}
+
+button.ccf-cadence[data-edit] {
+    cursor: pointer;
+}
+
+button.ccf-cadence[data-edit]:hover,
+button.ccf-cadence[aria-expanded="true"] {
+    border-color: var(--ui-border);
+    background: var(--ui-surface-card);
+}
+
+.ccf-ticks {
+    display: inline-flex;
+    gap: 2px;
+}
+
+/* Zwölf Monate, nach jedem Quartal etwas Luft. */
+.ccf-ticks i {
+    width: 0.2rem;
+    height: 1rem;
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--ui-border) 80%, var(--ui-surface-card));
+}
+
+.ccf-ticks i:nth-child(3n):not(:last-child) {
+    margin-right: 3px;
+}
+
+.ccf-ticks i.on {
+    background: var(--color-primary);
+}
+
+.ccf-cadence.is-fixed .ccf-ticks i.on {
+    background: var(--ui-text-muted);
+}
+
+.ccf-cadence.is-none {
+    color: var(--ui-text-muted);
+}
+
+.ccf-cadence.is-none .ccf-ticks i {
+    background: transparent;
+    box-shadow: inset 0 0 0 1px var(--ui-border-strong);
+}
+
+.ccf-cadence.is-gap .ccf-ticks i {
+    background: transparent;
+    box-shadow: inset 0 0 0 1.5px var(--ui-red-text);
+}
+
+/* ---------- Filterleiste ---------- */
+
+.ccf-lens {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    padding-inline: 0.3rem;
+}
+
+.ccf-lens-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.28rem 0.75rem;
+    border: 1px solid var(--ui-border);
+    border-radius: 999px;
+    background: var(--ui-surface-card);
+    color: var(--ui-text);
+    font: inherit;
+    font-size: 0.88rem;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.ccf-lens-chip strong {
+    font-variant-numeric: tabular-nums;
+}
+
+.ccf-lens-chip.is-reviewer strong {
+    padding: 0 0.4rem;
+    border-radius: 999px;
+    background: var(--ui-surface-soft);
+    color: var(--ui-text-muted);
+    font-size: 0.78rem;
+}
+
+.ccf-lens-chip.is-gaps strong {
+    color: var(--ui-red-text);
+}
+
+.ccf-lens-chip:hover {
+    background: var(--ui-surface-soft);
+}
+
+.ccf-lens-chip[aria-pressed="true"] {
+    border-color: var(--color-primary);
+    background: color-mix(in srgb, var(--color-primary) 10%, var(--ui-surface-card));
+    color: var(--ui-text-strong);
+}
+
+.ccf-lens-chip.is-zero {
+    color: var(--ui-text-muted);
+}
+
+.ccf-lens-chip.is-zero .ccf-dot {
+    opacity: 0.4;
+}
+
+.ccf-dot {
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 50%;
+}
+
+.ccf-dot.is-gap { background: var(--ui-red-text); }
+.ccf-dot.is-off { box-shadow: inset 0 0 0 1.5px var(--ui-border-strong); }
+
+.ccf-lens-sep {
+    width: 1px;
+    height: 1.3rem;
+    margin-inline: 0.35rem;
+    background: var(--ui-border);
+}
+
+.ccf-lens-label {
+    margin-right: 0.1rem;
+    color: var(--ui-text-muted);
+    font-size: 0.74rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+}
+
+/* ---------- Kopf ---------- */
+
+#ccf-type > button {
+    flex: none;
+    white-space: nowrap;
+}
+
+.ccf-tab-gap {
+    display: inline-block;
+    width: 0.4rem;
+    height: 0.4rem;
+    margin-left: 0.35rem;
+    border-radius: 50%;
+    background: var(--ui-red-text);
+    vertical-align: 0.15rem;
+}
+
+.ccf-settings {
+    color: var(--ui-text-muted);
+    font-size: 0.88rem;
+}
+
+.ccf-settings:disabled {
+    cursor: default;
+    background: transparent;
+}
+
+.ccf-log-button {
+    flex: none;
+    width: 2.3rem;
+    height: 2.3rem;
+}
+
+/* Lange Rollenlisten im Menü scrollen (nur diese Seite lädt die Datei). */
+.ui-menu {
+    max-height: min(60vh, 24rem);
+    overflow-y: auto;
+}
+
+/* ---------- Auswahlleiste: schwebend unten ---------- */
+
+.ccf-bulk {
+    position: fixed;
+    left: 50%;
+    bottom: 1.5rem;
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    max-width: calc(100vw - 2rem);
+    padding: 0.45rem 0.5rem 0.45rem 1.1rem;
+    border: 1px solid var(--ui-border);
+    border-radius: 999px;
+    background: var(--ui-surface-card);
+    box-shadow: var(--ui-shadow-lg);
+    transform: translateX(-50%);
+}
+
+.ccf-bulk-count {
+    margin-right: 0.4rem;
+    color: var(--ui-text-strong);
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.ccf-bulk .ui-input {
+    width: auto;
+    min-width: 9rem;
+    height: 2.3rem;
+    padding-block: 0;
+    border-radius: 999px;
+}
+
+.ccf-bulk .btn {
+    border-radius: 999px;
+    white-space: nowrap;
+}
+
+.ccf-bulk-clear {
+    display: inline-grid;
+    place-items: center;
+    width: 2.2rem;
+    height: 2.2rem;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: var(--ui-text-muted);
+    font-size: 1.3rem;
+    cursor: pointer;
+}
+
+.ccf-bulk-clear:hover {
+    background: var(--ui-surface-soft);
+}
+
+.ccf-empty {
+    margin: 2rem 0;
+    color: var(--ui-text-muted);
+    text-align: center;
+}
+
+/* ---------- Dialog und Protokoll ---------- */
+
+.ccf-form {
+    display: grid;
+    gap: 0.9rem;
+}
+
+.ccf-error {
+    min-height: 1.2em;
+    margin: 0;
+    color: var(--ui-red-text);
+}
+
+.ccf-dialog {
+    width: min(380px, calc(100vw - 2rem));
+}
+
+.ccf-log {
+    display: grid;
+    gap: 0.85rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.ccf-log li {
+    display: grid;
+    gap: 0.15rem;
+    padding-bottom: 0.85rem;
+    border-bottom: 1px solid var(--ui-border);
+    font-size: 0.92rem;
+}
+
+.ccf-log-head {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.ccf-log-head span {
+    color: var(--ui-text-muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.ccf-log-subjects {
+    color: var(--ui-text-muted);
+    font-size: 0.85rem;
+}
+
+/* ---------- Schmal ---------- */
+
+@media (max-width: 900px) {
+    .ccf-board,
+    .ccf-board.is-system,
+    .ccf-board.is-process {
+        --ccf-grid: 2.2rem minmax(8rem, 1fr) minmax(9rem, 1fr) 6.5rem;
+    }
+
+    .ccf-col-deputy,
+    .ccf-col-source,
+    .ccf-col-account,
+    .ccf-col-size {
+        display: none;
+    }
+
+    .ccf-bulk {
+        flex-wrap: wrap;
+        border-radius: var(--ui-radius-md);
+    }
+}

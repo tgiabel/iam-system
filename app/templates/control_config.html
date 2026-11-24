@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+
+{% set page_title = "IKS-Konfiguration" %}
+{% block body_class %}app-fixed app-fixed-flush app-fixed-until-900{% endblock %}
+{% block favicon %}/static/img/roles.png{% endblock %}
+
+{% block css %}
+<link rel="stylesheet" href="/static/css/detail.css?v={{ static_v }}">
+<link rel="stylesheet" href="/static/css/control_config.css?v={{ static_v }}">
+{% endblock %}
+
+{% block scripts %}
+<script defer src="/static/js/list_page.js?v={{ static_v }}"></script>
+<script defer src="/static/js/control_config_model.js?v={{ static_v }}"></script>
+<script defer src="/static/js/control_config.js?v={{ static_v }}"></script>
+{% endblock %}
+
+{% block content %}
+<div class="ui-list-page ccf-page" id="control-config-page">
+    <script type="application/json" id="control-config-data">{{ control_config | safe }}</script>
+
+    <header class="ui-page-toolbar">
+        <h1 class="ui-page-title">IKS-Konfiguration</h1>
+        <input type="search" id="ccf-search" class="ui-input ui-page-search" placeholder="Rolle, System, Prüferrolle" aria-label="Konfiguration durchsuchen" autocomplete="off">
+        <div class="ui-segmented" id="ccf-type" role="group" aria-label="Kontrollart">
+            <button type="button" data-type="role">Rollen</button>
+            <button type="button" data-type="system">Systeme</button>
+            <button type="button" data-type="process">Prozess</button>
+        </div>
+
+        <div class="ui-toolbar-end">
+            <button type="button" class="ui-tool-btn ccf-settings" id="ccf-settings" data-tip="settings"></button>
+            <button type="button" class="ui-icon-button ccf-log-button" id="ccf-log" aria-label="Änderungsprotokoll" data-tip="log">
+                <svg class="ui-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4M12 8v4l3 2"/></svg>
+            </button>
+            <select class="ui-input ctl-persona" id="ccf-persona" aria-label="Mock-Persona" hidden></select>
+        </div>
+    </header>
+
+    <div class="ccf-lens" id="ccf-lens" role="group" aria-label="Filter"></div>
+
+    <div class="ccf-board" id="ccf-board"></div>
+
+    <div class="ccf-bulk" id="ccf-bulk" hidden>
+        <span class="ccf-bulk-count" id="ccf-bulk-count"></span>
+        <select class="ui-input" id="ccf-bulk-role" aria-label="Prüferrolle"></select>
+        <select class="ui-input" id="ccf-bulk-interval" aria-label="Turnus"></select>
+        <input class="ui-input" id="ccf-bulk-source" maxlength="255" placeholder="Listenlieferant" aria-label="Listenlieferant">
+        <button type="button" class="btn btn-primary" id="ccf-bulk-apply" disabled>Übernehmen</button>
+        <button type="button" class="ccf-bulk-clear" id="ccf-bulk-clear" aria-label="Auswahl aufheben">&times;</button>
+    </div>
+
+    <dialog class="ui-dialog ccf-dialog" id="ccf-settings-dialog" aria-labelledby="ccf-settings-title">
+        <form method="dialog" id="ccf-settings-form">
+            <div class="ui-modal-header">
+                <h2 id="ccf-settings-title">Einstellungen</h2>
+                <button type="button" class="ui-icon-button" data-dialog-close aria-label="Schließen">&times;</button>
+            </div>
+            <div class="ui-modal-body ccf-form">
+                <label class="ui-field-label">Bearbeitungsfrist (Tage)<input class="ui-input" type="number" name="completion_days" min="1" max="365" required></label>
+                <label class="ui-field-label">Aktiv ab<input class="ui-input" type="date" name="active_from"></label>
+                <p class="ccf-error" role="alert" id="ccf-settings-error"></p>
+            </div>
+            <div class="ui-modal-footer">
+                <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                <button type="submit" class="btn btn-primary">Speichern</button>
+            </div>
+        </form>
+    </dialog>
+
+    <div class="ui-modal-overlay ui-sidepanel-overlay" id="ccf-log-overlay" aria-hidden="true">
+        <div class="ui-modal ui-sidepanel dp-panel" role="dialog" aria-modal="true" aria-labelledby="ccf-log-title">
+            <div class="ui-modal-header">
+                <div class="dp-panel-title"><h2 id="ccf-log-title">Änderungsprotokoll</h2></div>
+                <button type="button" class="ui-icon-button" data-panel-close aria-label="Schließen">&times;</button>
+            </div>
+            <div class="ui-modal-body is-view" id="ccf-log-body"></div>
+        </div>
+    </div>
+</div>
+{% endblock %}

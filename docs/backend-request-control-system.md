@@ -312,10 +312,10 @@ Neue Fehlercodes: `422 remedy_action_invalid`, `422 remedy_status_invalid`, `422
   `alt_reviewer_role` auch deren Inhaber. Sonst `422 recipient_invalid`.
 - `item_id` gesetzt: Anfrage zu einer Position. Betreff „Mitwirkung an einer Position: <title>“, fester Text „<Name>
   bittet dich um Mitwirkung an einer Position der Kontrolle <display_id>.“, Link
-  `<SOFA>/controls/<run_id>?item=<item_id>`. Die Position trägt danach `assist: [{to, by, at}]`; eine erneute
+  `<SOFA>/iks/<run_id>?item=<item_id>`. Die Position trägt danach `assist: [{to, by, at}]`; eine erneute
   Anfrage an dieselbe Person ersetzt den Eintrag.
 - `item_id` null: Anfrage zur ganzen Kontrolle. Betreff „Mitwirkung: <title>“, fester Text „<Name> bittet dich um
-  Mitwirkung an der Kontrolle <display_id>.“, Link `<SOFA>/controls/<run_id>`. Keine Position wird markiert.
+  Mitwirkung an der Kontrolle <display_id>.“, Link `<SOFA>/iks/<run_id>`. Keine Position wird markiert.
 - `message` optional, höchstens 1000 Zeichen (`422 too_long`), steht in der Mail unter dem festen Text. Der feste Text
   enthält keine Daten der Position.
 - Antwort: `{"to": "<Name>", "items": [geänderte Positionen], "run": Laufdetail}`.

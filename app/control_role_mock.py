@@ -5,12 +5,13 @@ Ein Lauf prueft eine Rolle R:
   Zeitraum, auch an Vorfahren;
 - je direkter Zuweisung eine Position ASSIGNMENT: aktuelle (ACTIVE, REQUESTED, REVOCATION_REQUESTED) und, als Beleg
   ohne Pflicht, die im Zeitraum entzogenen (Wunsch);
-- je Zuweisung der Stand jeder Paketaenderung im Zeitraum (`package_rollout`, Paket-Neubewertung): erledigt, laeuft,
-  uebersprungen, fehlt oder mit der Zuweisung; fehlt etwas, ist das der Befund PACKAGE_NOT_APPLIED (Wunsch 14.7);
+- je Zuweisung die Paket-Drift zum Einfrierzeitpunkt (`package_drift`, Probelauf der Neubewertung, finales Konzept 3.1
+  mit SD-API K1): fehlt (MISSING) oder uebersprungen, weil eine Aufgabe in einem offenen Prozess haengt (SKIPPED,
+  in_process); MISSING ist der Befund PACKAGE_NOT_APPLIED. Am Inhalt die Bilanz je Ressource (`drift_summary`);
 - je Prozess mit Wirkung auf R eine Position PROCESS. Prozesse sind Beleg an der Zuweisung, keine eigene Pflicht
   (Dialog 23.11.2026); der Befund SELF_INITIATED haengt an der Zuweisung, die der Prozess gesetzt hat.
 
-Reine Funktionen ohne Zustand; Bewertungen, Sperre (E2) und Ersatzrolle setzt control_system_mock. Alle Daten sind
+Reine Funktionen ohne Zustand; Bewertungen und Sperre eigener Positionen setzt control_system_mock. Alle Daten sind
 synthetisch.
 """
 from __future__ import annotations
@@ -231,7 +232,7 @@ class _Case:
                 "revoked_at": _stamp(_at(revoked_at, 15, 20)) if revoked_at else None,
                 "revocation_due": revocation_due.isoformat() if revocation_due else None,
                 # Wunsch: Aenderung im Zeitraum (ADDED: erstmals zugewiesen, REMOVED: im Zeitraum entzogen).
-                "change": change, "process": None, "task": task,
+                "change": change, "process": None, "task": task, "package_drift": [],
             },
             "_subject": person_id, "_affected": {person_id}, "_decided": hint,
         }
@@ -341,47 +342,39 @@ class _Case:
                      ended=back + timedelta(minutes=2), tasks={"total": 0, "done": 0, "late": 0})
         return row
 
-    # ---------- Paket-Neubewertung ----------
+    # ---------- Paket-Drift (Probelauf der Neubewertung beim Einfrieren) ----------
 
-    def rollout(self, changes: list[dict]) -> None:
-        """Stand jeder Paketaenderung je Zuweisung (Wunsch 14.7). Wer die Rolle schon vor der Aenderung hatte, bekommt
-        sie ueber die Neubewertung (assign bzw. revoke als Aufgabe); spaetere Zuweisungen bringen das neue Paket mit.
-        `_rollout` am Eintrag ueberschreibt den Normalfall (erledigt) je Aktion."""
-        for change in changes:
-            at = datetime.fromisoformat(change["at"])
-            counts = Counter()
+    def drift(self, content: dict) -> None:
+        """Drift je Zuweisung (3.1, K1): Ressourcen aus den Paketaenderungen, die bei Bestandsinhabern fehlen bzw. noch da
+        sind. `_drift` am Eintrag nennt je Aenderung (ADDED/REMOVED) den Stand: MISSING oder SKIPPED (in_process, mit
+        der offenen Prozessaufgabe). Wer ganz uebersprungen wird (Entzug geplant usw.), hat keine Drift."""
+        summary = {}
+        for change in content["changes"]:
+            action = "GRANT" if change["action"] == "ADDED" else "REVOKE"
             for entry in self.assignments:
-                payload = entry["payload"]
-                if payload["status"] == "REVOKED":
+                state = (entry.get("_drift") or {}).get(change["action"])
+                if not state or entry["payload"]["status"] == "REVOKED":
                     continue
-                state, reason = (entry.get("_rollout") or {}).get(change["action"], ("DONE", None))
-                if datetime.fromisoformat(payload["assigned_at"]) > at:
-                    state, reason = "WITH_ROLE", None
-                counts[state] += 1
-                payload.setdefault("package_rollout", []).append({
-                    "resource": change["resource"], "action": change["action"], "changed_at": change["at"],
-                    "role": change["role"], "state": state, "skip_reason": reason,
-                    "task": None if reason else self.rollout_task(change, at, state),
+                skipped = state == "SKIPPED"
+                entry["payload"]["package_drift"].append({
+                    "resource": change["resource"], "action": action, "state": state,
+                    "skip_reason": "in_process" if skipped else None,
+                    "task": self.process_task(change) if skipped else None,
                 })
+                line = summary.setdefault(change["resource"]["id"], {"resource": change["resource"], "action": action,
+                                                                     "missing": 0, "skipped": 0})
+                line["missing" if state == "MISSING" else "skipped"] += 1
                 if state == "MISSING" and entry["finding_code"] is None:
                     entry["finding_code"] = "PACKAGE_NOT_APPLIED"
-            # Wunsch: Bilanz der Neubewertung an der Aenderung (Leiste Rolleninhalt).
-            change["reevaluation"] = {"at": _stamp(at + timedelta(hours=20)), "by": change["by"],
-                                      **{key.lower(): counts[key] for key in ("DONE", "OPEN", "SKIPPED", "MISSING", "WITH_ROLE")}}
-        for entry in self.assignments:
-            entry["payload"].setdefault("package_rollout", [])
+        content["drift_summary"] = list(summary.values())
 
-    def rollout_task(self, change: dict, at: datetime, state: str) -> dict | None:
-        """Aufgabe der Neubewertung; fehlt etwas ohne Grund, wurde sie storniert."""
-        if state in ("WITH_ROLE", "SKIPPED"):
-            return None
+    def process_task(self, change: dict) -> dict:
+        """Offene Aufgabe des Prozesses, wegen der die Neubewertung die Ressource uebersprungen hat."""
         self.task_id += self.rng.randint(1, 5)
-        label = "Ressource vergeben" if change["action"] == "ADDED" else "Ressource entziehen"
-        status = {"DONE": "DONE", "OPEN": "OPEN", "MISSING": "CANCELLED"}[state]
-        done = _at((at + timedelta(days=self.rng.randint(1, 3))).date(), 10 + self.rng.randint(0, 5)) if status == "DONE" else None
-        return {"id": self.task_id, "label": label, "status": status,
-                "backlog": {"identifier": "OFFICE", "name": items_mock.BACKLOGS["OFFICE"]}, "assignee": None,
-                "completed_at": _stamp(done), "current": {"status": "OPEN"} if status == "OPEN" else None}
+        label = "Zugang einrichten" if change["action"] == "ADDED" else "Zugang entziehen"
+        return {"id": self.task_id, "label": label, "status": "IN_PROGRESS",
+                "backlog": {"identifier": "OFFICE", "name": items_mock.BACKLOGS["OFFICE"]},
+                "assignee": {"id": 9008, "name": "Mira Engel"}, "completed_at": None, "current": {"status": "IN_PROGRESS"}}
 
     def items(self) -> list[dict]:
         order = {"ACTIVE": 0, "REQUESTED": 0, "REVOCATION_REQUESTED": 1, "REVOKED": 2}
@@ -403,12 +396,12 @@ def _skill_script(case: _Case, persons: list[int]) -> None:
     take = iter(persons)
     freeze = case.freeze
     old = [case.assign(next(take), hint="confirm" if index % 2 == 0 else None) for index in range(24)]
-    # Paket-Neubewertung (Chat-Vorlagen hinzu, Altvorlagen entfernt): Nachzug laeuft, einmal bei der Neubewertung
-    # uebersprungen und nie nachgeholt, einmal Aufgabe storniert, einmal Altvorlage nicht entzogen.
-    old[3]["_rollout"] = {"ADDED": ("OPEN", None)}
-    old[7]["_rollout"] = {"ADDED": ("MISSING", "in_process")}
-    old[11]["_rollout"] = {"ADDED": ("MISSING", None)}
-    old[5]["_rollout"] = {"REMOVED": ("MISSING", None)}
+    # Paket-Drift (Chat-Vorlagen hinzu, Altvorlagen entfernt): zweimal fehlen die Chat-Vorlagen, einmal sind die
+    # Altvorlagen noch da, einmal haengt die Ressource in einem offenen Prozess (uebersprungen).
+    old[7]["_drift"] = {"ADDED": "SKIPPED"}
+    old[11]["_drift"] = {"ADDED": "MISSING"}
+    old[15]["_drift"] = {"ADDED": "MISSING"}
+    old[5]["_drift"] = {"REMOVED": "MISSING"}
     case.granted(next(take), 9004, 9)
     case.granted(next(take), 9004, 23)
     case.granted(next(take), 9007, 47, hint="confirm")
@@ -419,7 +412,6 @@ def _skill_script(case: _Case, persons: list[int]) -> None:
     case.removed(next(take), 9006, 52, kind="OFFBOARDING")
     case.revoking(next(take), 9008, 78, due=freeze + timedelta(days=6))
     overdue = case.revoking(next(take), 9007, 60, due=freeze - timedelta(days=9), live=2, finding="REVOCATION_OVERDUE")
-    overdue["_rollout"] = {"ADDED": ("SKIPPED", "role_removal_planned")}
     exit_day = freeze - timedelta(days=24)
     case.assign(next(take), exit_date=exit_day, finding="INACTIVE_PERSON",
                 hint=("REVOKE_ROLE", "INITIATED", "Austritt Ende September, Skill beim Offboarding übersehen. "
@@ -493,7 +485,7 @@ def build_case(role_id: int, name: str, size: int, role_names: dict, named: dict
     if role_id == 28 and current:
         case.planned(persons[-1], 9001, 50, hint=("confirm", 9003))  # selbst geplant, Vertretung hat entschieden
     payload = content_payload(role_id, name, role_names, people, period_from, frozen_at, current)
-    case.rollout(payload["changes"])
+    case.drift(payload)
     content = {
         "item_key": "content", "item_kind": "CONTENT", "finding_code": None, "decision_required": True,
         "payload": payload, "_subject": None, "_affected": set(),

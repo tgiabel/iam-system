@@ -25,15 +25,15 @@
     const MATCHED = { label: "Zugeordnet", sign: "⇄", order: 7 };
     const FLAGGED = { label: "Auffälligkeit", sign: "!", order: 6 };
 
-    // Maßnahmenkatalog (Wunsch remedy_action): Seite des Fehlers, vorbelegter Status, Schnellzugriff in SOFA.
-    // fixed: der Stand ergibt sich aus der Maßnahme, kein Umschalter behoben/eingeleitet.
+    // Beschriftung der Codes (remedy_action): Seite des Fehlers, vorbelegter Status, Schnellzugriff in SOFA. Welche Codes
+    // je Befund erlaubt sind und welcher Status fest ist, liefert der Server als run.catalog (finales Konzept 3.2).
     const REMEDIES = {
         GRANT_IN_SOFA: { label: "Zugang in SOFA nachtragen", side: "SOFA", status: "INITIATED", quick: "skill" },
         DELETE_IN_SYSTEM: { label: "Löschung im System beauftragt", side: "SYSTEM", status: "INITIATED" },
         REGRANT_IN_SOFA: { label: "Zugang in SOFA wieder vergeben", side: "SOFA", status: "INITIATED", quick: "skill" },
-        DELETION_DONE: { label: "Löschung erledigt", side: "SYSTEM", status: "RESOLVED", fixed: true },
-        DELETION_PENDING: { label: "Löschung noch offen", side: "SYSTEM", status: "INITIATED", fixed: true },
-        REVOCATION_WITHDRAWN: { label: "Entzug zurückgenommen", side: "SOFA", status: "RESOLVED", fixed: true },
+        DELETION_DONE: { label: "Löschung erledigt", side: "SYSTEM", status: "RESOLVED" },
+        DELETION_PENDING: { label: "Löschung noch offen", side: "SYSTEM", status: "INITIATED" },
+        REVOCATION_WITHDRAWN: { label: "Entzug zurückgenommen", side: "SOFA", status: "RESOLVED" },
         REVOKE_IN_SOFA: { label: "Zugang in SOFA entzogen", side: "SOFA", status: "INITIATED", quick: "revoke" },
         CREATE_IN_SYSTEM: { label: "Konto im System anlegen lassen", side: "SYSTEM", status: "INITIATED" },
         GRANT_ROLE: { label: "Deckende Rolle vergeben", side: "SOFA", status: "INITIATED", quick: "skill" },
@@ -41,15 +41,7 @@
         IDENT_SYSTEM: { label: "Kennung im System korrigieren lassen", side: "SYSTEM", status: "INITIATED" },
         OTHER: { label: "Sonstige", side: null, status: null },
     };
-    const CATALOG = {
-        NOT_IN_SOFA: ["GRANT_IN_SOFA", "DELETE_IN_SYSTEM"],
-        REVOKED_IN_SOFA: ["DELETE_IN_SYSTEM", "REGRANT_IN_SOFA"],
-        // Der Entzug ist schon beauftragt: gefragt ist, ob die Löschung erledigt ist oder zurückgenommen wurde.
-        REVOCATION_PENDING: ["DELETION_DONE", "DELETION_PENDING", "REVOCATION_WITHDRAWN"],
-        MISSING_IN_SYSTEM: ["REVOKE_IN_SOFA", "CREATE_IN_SYSTEM"],
-        UNCOVERED: ["GRANT_ROLE", "REVOKE_IN_SOFA"],
-    };
-    // „Kein Missstand“ (CONFIRMED) nur, wo es einen harmlosen Grund gibt; sonst ist eine Maßnahme Pflicht.
+    // Beschriftung von „Kein Missstand“ (CONFIRMED) je Befund; ob es erlaubt ist, sagt run.catalog (confirm).
     const CONFIRMS = {
         NOT_IN_SOFA: "Funktionskonto, kein Personenkonto",
         REVOKED_IN_SOFA: "Im System gesperrt",
@@ -269,18 +261,43 @@
 
     // ---------- Bewerten ----------
 
+    // ---------- Katalog vom Server (run.catalog, finales Konzept 3.2) ----------
+
+    // Schlüssel im Katalog: der Befund, bei einer Auffälligkeit FLAG (am Rolleninhalt FLAG_CONTENT).
+    function catalogKey(row) {
+        const item = primary(row);
+        if (item.flag) return row.kind === "CONTENT" ? "FLAG_CONTENT" : "FLAG";
+        return item.finding_code;
+    }
+
+    function catalogOf(run, row) {
+        return run?.catalog?.[catalogKey(row)] || { actions: [{ code: "OTHER", status: null }], confirm: false };
+    }
+
+    // Codes des Katalogs als Optionen; Beschriftung und Seite aus remedies, „Sonstige“ immer am Ende, fester Status
+    // aus dem Katalog. Unbekannte Codes erscheinen als Code.
+    function catalogOptions(run, row, remedies, extra = () => ({})) {
+        const actions = catalogOf(run, row).actions;
+        const ordered = [...actions.filter(action => action.code !== "OTHER"), actions.find(action => action.code === "OTHER")].filter(Boolean);
+        return ordered.map(action => ({ id: action.code, label: remedies[action.code]?.label || action.code,
+            side: remedies[action.code]?.side ?? null, fixed: action.status || null, ...extra(action.code) }));
+    }
+
+    function fixedStatus(run, row, option) {
+        return catalogOf(run, row).actions.find(action => action.code === option)?.status || null;
+    }
+
     // Wahlmöglichkeiten der Bearbeitung, nur was zur Klasse passt: Zuordnen (wenn es Gegenstücke gibt),
-    // Maßnahmen des Katalogs, Sonstige, Kein Missstand (nur bei harmlosem Grund).
+    // Codes des Katalogs, Sonstige, Kein Missstand (nur wo der Katalog es erlaubt).
     // Eine erfasste Auffälligkeit hat keine Vorschläge: nur eine frei beschriebene Maßnahme.
-    function optionsFor(row, rows) {
+    function optionsFor(row, rows, run) {
         const code = primary(row).finding_code;
-        if (primary(row).flag) return [{ id: "OTHER", label: "Maßnahme zur Auffälligkeit", side: null }];
+        if (primary(row).flag) return [{ id: "OTHER", label: "Maßnahme zur Auffälligkeit", side: null, fixed: null }];
         const options = [];
-        if (row.matched || matchCandidates(row, rows).length) options.push({ id: "MATCH", label: "Kennung zuordnen", side: null });
+        if (row.matched || matchCandidates(row, rows).length) options.push({ id: "MATCH", label: "Kennung zuordnen", side: null, fixed: null });
         if (!row.matched) {
-            (CATALOG[code] || []).forEach(id => options.push({ id, label: REMEDIES[id].label, side: REMEDIES[id].side }));
-            options.push({ id: "OTHER", label: REMEDIES.OTHER.label, side: null });
-            if (CONFIRMS[code]) options.push({ id: "CONFIRM", label: CONFIRMS[code], side: null, confirm: true });
+            options.push(...catalogOptions(run, row, REMEDIES));
+            if (catalogOf(run, row).confirm) options.push({ id: "CONFIRM", label: CONFIRMS[code] || "Kein Missstand", side: null, confirm: true });
         }
         return options;
     }
@@ -307,7 +324,7 @@
 
     // Formular → Payload für PUT …/decision; Fehlertext statt Payload, wenn etwas fehlt.
     // form: { option, status, ref, comment, matchId, side } mit option = Maßnahme, MATCH, OTHER oder CONFIRM.
-    function buildDecision(form, row) {
+    function buildDecision(form, row, run) {
         const comment = String(form.comment || "").trim();
         const ref = String(form.ref || "").trim();
         if (!form.option) return { error: "Maßnahme wählen" };
@@ -316,7 +333,7 @@
         if (comment.length > COMMENT_MAX) return { error: `Kommentar höchstens ${COMMENT_MAX} Zeichen` };
         if (ref.length > REF_MAX) return { error: `Beleg höchstens ${REF_MAX} Zeichen` };
         if (form.option === "CONFIRM") {
-            if (!CONFIRMS[primary(row).finding_code]) return { error: "Maßnahme wählen" };
+            if (!catalogOf(run, row).confirm) return { error: "Maßnahme wählen" };
             return { payload: { decision: "CONFIRMED", remedy_status: null, remedy_action: null, remedy_ref: null, comment } };
         }
         if (!STATUS_LABELS[form.status]) return { error: "Behoben oder eingeleitet wählen" };
@@ -341,14 +358,16 @@
         };
     }
 
-    // Kein Umschalter behoben/eingeleitet: Zuordnung (folgt aus der Seite), feste Maßnahmen, Kein Missstand.
-    function statusFixed(option) {
-        return option === "MATCH" || option === "CONFIRM" || Boolean(REMEDIES[option]?.fixed);
+    // Kein Umschalter behoben/eingeleitet: Zuordnung (folgt aus der Seite), Codes mit festem Status, Kein Missstand.
+    function statusFixed(option, row, run) {
+        return option === "MATCH" || option === "CONFIRM" || Boolean(fixedStatus(run, row, option));
     }
 
-    // Option wählen: Status nach Katalog vorbelegen (Zuordnung: Fehler in SOFA → behoben, im System → eingeleitet).
-    function selectOption(form, option) {
-        const status = option === "MATCH" ? (form.side === "SYSTEM" ? "INITIATED" : "RESOLVED") : REMEDIES[option]?.status;
+    // Option wählen: fester Status aus dem Katalog, sonst Vorbelegung (Zuordnung: Fehler in SOFA → behoben, im
+    // System → eingeleitet).
+    function selectOption(form, option, row, run, remedies = REMEDIES) {
+        const status = option === "MATCH" ? (form.side === "SYSTEM" ? "INITIATED" : "RESOLVED")
+            : fixedStatus(run, row, option) || remedies[option]?.status;
         return { ...form, option, status: status || (option === form.option ? form.status : "") };
     }
 
@@ -441,20 +460,16 @@
         return row.sofa?.task ? [row.sofa.task] : [];
     }
 
-    // Betroffene Person: am SOFA-Konto bzw. an der Zuweisung, sonst ein eindeutiger Namenstreffer ohne Zugang.
-    function contactPerson(row) {
-        const payload = primary(row).payload || {};
-        const candidates = payload.name_candidates || [];
-        return row.sofa?.person || payload.person || (candidates.length === 1 ? candidates[0] : null);
+    // Mitwirkung: je übriger Person aus Prüferrolle und Vertretung ein Eintrag; schon Angefragte markiert.
+    function assistContacts(row, pool) {
+        const asked = new Set(row.items.flatMap(item => item.assist || []).map(entry => entry.to.id));
+        return pool.map(person => ({ id: `assist:${person.id}`, label: `Mitwirkung: ${person.name}${asked.has(person.id) ? " (angefragt)" : ""}` }));
     }
 
-    // Wen der Prüfer zu einer Position anschreiben kann: je übrigem Prüfer eine Mitwirkung, die Person (aktiv, nicht
-    // er selbst), Bearbeiter bzw. Backlog einer offenen Aufgabe am Konto.
-    function contacts(row, pool, meId) {
-        const asked = new Set(row.items.flatMap(item => item.assist || []).map(entry => entry.to.id));
-        const options = pool.map(person => ({ id: `assist:${person.id}`, label: `Mitwirkung: ${person.name}${asked.has(person.id) ? " (angefragt)" : ""}` }));
-        const person = contactPerson(row);
-        if (person && person.is_active !== false && person.id !== meId) options.push({ id: "person", label: `${person.name} anschreiben` });
+    // Wen der Prüfer zu einer Position anschreiben kann: Mitwirkung und die Erinnerung an eine offene Aufgabe am Konto.
+    // Betroffene Personen anschreiben gibt es in v1 nicht (SD-API K4: kein Reply-To in der Mail-Queue).
+    function contacts(row, pool) {
+        const options = assistContacts(row, pool);
         const task = row.sofa?.task;
         if (task && task.status !== "DONE") {
             const target = task.assignee ? task.assignee.name : `Backlog ${task.backlog?.name}`;
@@ -463,23 +478,17 @@
         return options;
     }
 
-    // Nachrichten: fester, nicht bearbeitbarer Block vorne, danach optional eigener Text.
-    // kind: assist (scope item|run), person, task (Erinnerung, auch Notiz in der Aufgabe), task-new (Notiz für eine
-    // neue Aufgabe). limit gilt für den eigenen Text; Aufgabennotizen sind mit Block höchstens 255 Zeichen.
-    function compose(kind, { run, me, task, identifier, scope, links = {} }) {
-        const system = run.subject?.name || "";
+    // Nachrichten: fester, nicht bearbeitbarer Block vorne, danach optional eigener Text. Den Block baut der Server;
+    // hier steht er als Vorschau (P5). kind: assist (scope item|run) oder task (Erinnerung, auch Notiz in der Aufgabe).
+    // limit gilt für den eigenen Text; Aufgabennotizen sind mit Block höchstens 255 Zeichen.
+    function compose(kind, { run, me, task, scope, links = {} }) {
         if (kind === "assist") {
             return scope === "run"
                 ? { subject: `Mitwirkung: ${run.title}`, block: `${me.name} bittet dich um Mitwirkung an der Kontrolle ${run.display_id}.`, link: links.run || "", limit: MESSAGE_MAX }
                 : { subject: `Mitwirkung an einer Position: ${run.title}`, block: `${me.name} bittet dich um Mitwirkung an einer Position der Kontrolle ${run.display_id}.`, link: links.item || "", limit: MESSAGE_MAX };
         }
-        if (kind === "person") {
-            return { subject: `Rückfrage zu deinem Zugang: ${system}`, block: `${me.name} bittet um Rückmeldung zu deinem Konto ${identifier} in ${system} (Kontrolle ${run.display_id}).`, link: "", limit: MESSAGE_MAX };
-        }
-        const block = kind === "task"
-            ? `Erinnerung aus Kontrolle ${run.display_id}: bitte erledigen${task?.due ? `, fällig ${german(task.due)}` : ""}.`
-            : `Anlass: Kontrolle ${run.display_id} (${system}), Position ${identifier}.`;
-        return { subject: kind === "task" ? `Erinnerung: Aufgabe #${task.id}` : "", block, link: "", limit: TASK_NOTE_MAX - block.length - 1 };
+        const block = `Erinnerung aus Kontrolle ${run.display_id}: bitte erledigen${task?.due ? `, fällig ${german(task.due)}` : ""}.`;
+        return { subject: `Erinnerung: Aufgabe #${task.id}`, block, link: "", limit: TASK_NOTE_MAX - block.length - 1 };
     }
 
     // ---------- Fortschritt ----------
@@ -515,8 +524,9 @@
         return { total: rows.length, done: rows.length - open, active, parts: parts.filter(part => part.count) };
     }
 
+    // Zahlen für den Abschlussdialog; ein zugeordnetes Paar zählt als eine Position (finales Konzept 3.3).
     function summary(rows) {
-        const all = rows.flatMap(row => row.items);
+        const all = rows.flatMap(row => (row.matched ? [row.items[0]] : row.items));
         const required = all.filter(item => item.decision_required);
         const deviations = all.filter(item => item.decision?.value === "DEVIATION");
         return {
@@ -529,11 +539,11 @@
     }
 
     return {
-        CLASSES, REMEDIES, CATALOG, CONFIRMS, MATCH_REMEDIES, STEP_LABELS, SIDE_LABELS, STATUS_LABELS, QUICK_LABELS, ACCESS_LABELS,
+        CLASSES, REMEDIES, CONFIRMS, MATCH_REMEDIES, STEP_LABELS, SIDE_LABELS, STATUS_LABELS, QUICK_LABELS, ACCESS_LABELS,
         UNCOVERED_REASONS, QUICK_FILTERS, SORTS, COMMENT_MAX, REF_MAX, FLAG_MAX, MESSAGE_MAX, TASK_NOTE_MAX, FLAGGED, AUTO_LABEL,
         fold, tokens, listName, nameDiff, shortName,
         buildRows, primary, isHint, classOf, rowState, tone, filterRows, quickCounts, sortRows,
         similarity, matchCandidates, optionsFor, outcomeOf, decisionLabel, initials, buildDecision, formFrom, selectOption,
-        statusFixed, taskAccess, rowTasks, contactPerson, contacts, compose, verdictOf, findingText, sofaHistory, PROGRESS, progressOf, progress, summary,
+        statusFixed, catalogKey, catalogOf, catalogOptions, fixedStatus, taskAccess, rowTasks, assistContacts, contacts, compose, verdictOf, findingText, sofaHistory, PROGRESS, progressOf, progress, summary,
     };
 }));

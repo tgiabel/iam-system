@@ -21,11 +21,10 @@
         PACKAGE_NOT_APPLIED: { label: "Paketänderung nicht umgesetzt", order: 3 },
         SELF_INITIATED: { label: "Selbst vergeben", order: 4 },
     };
-    // Stand einer Paketänderung bei einer Zuweisung (Paket-Neubewertung, Backend-Request 14.7).
-    const ROLLOUT_LABELS = { DONE: "umgesetzt", OPEN: "Nachzug läuft", SKIPPED: "übersprungen", MISSING: "fehlt", WITH_ROLE: "mit der Zuweisung" };
-    // Gründe, aus denen die Neubewertung eine Person übersprungen hat (wie role_reevaluation.js).
-    const SKIP_REASONS = { offboarding_unlocked: "Offboarding läuft", role_requested: "Rolle noch beantragt",
-        role_removal_planned: "Rollenentzug geplant", in_process: "in offenem Prozess" };
+    // Paket-Drift einer Zuweisung beim Einfrieren (Probelauf der Neubewertung, finales Konzept 3.1 mit SD-API K1):
+    // fehlt, oder übersprungen, weil die Ressource in einem offenen Prozess hängt.
+    const DRIFT_LABELS = { MISSING: "fehlt", SKIPPED: "übersprungen" };
+    const SKIP_REASONS = { in_process: "in offenem Prozess" };
     const FLAGGED = { label: "Auffälligkeit", order: 4 };
     const CLEAN = { label: "Unauffällig", order: 9 };
     const AUTO_LABEL = "Bestätigt";
@@ -41,25 +40,16 @@
         ROLE_CHANGE: { label: "Abteilungswechsel", status: "INITIATED", quick: "change" },
         OFFBOARDING: { label: "Offboarding", status: "INITIATED", quick: "offboarding" },
         EXTEND: { label: "Ablauf verlängert", status: "RESOLVED", quick: "temporary" },
-        DONE_SINCE: { label: "Inzwischen entzogen", status: "RESOLVED", fixed: true },
-        STILL_OPEN: { label: "Entzug weiter offen", status: "INITIATED", fixed: true },
-        REVOCATION_WITHDRAWN: { label: "Entzug zurückgenommen", status: "RESOLVED", fixed: true },
+        DONE_SINCE: { label: "Inzwischen entzogen", status: "RESOLVED" },
+        STILL_OPEN: { label: "Entzug weiter offen", status: "INITIATED" },
+        REVOCATION_WITHDRAWN: { label: "Entzug zurückgenommen", status: "RESOLVED" },
         PACKAGE_CHANGE: { label: "Paketänderung", status: "INITIATED" },
         REEVALUATE: { label: "Nachzug beauftragt", status: "INITIATED" },
-        APPLIED_SINCE: { label: "Inzwischen umgesetzt", status: "RESOLVED", fixed: true },
+        APPLIED_SINCE: { label: "Inzwischen umgesetzt", status: "RESOLVED" },
         OTHER: { label: "Sonstige", status: null },
     };
-    // [sonst, Hauptrolle]; FLAG: Auffälligkeit an einer unauffälligen Zuweisung, FLAG_CONTENT: am Rolleninhalt.
-    const CATALOG = {
-        INACTIVE_PERSON: [["REVOKE_ROLE", "OFFBOARDING"], ["OFFBOARDING"]],
-        TEMPORARY_EXPIRED: [["REVOKE_ROLE", "EXTEND"], ["EXTEND"]],
-        REVOCATION_OVERDUE: [["DONE_SINCE", "STILL_OPEN", "REVOCATION_WITHDRAWN"], ["DONE_SINCE", "STILL_OPEN", "REVOCATION_WITHDRAWN"]],
-        SELF_INITIATED: [["REVOKE_ROLE"], ["ROLE_CHANGE"]],
-        PACKAGE_NOT_APPLIED: [["REEVALUATE", "APPLIED_SINCE"], ["REEVALUATE", "APPLIED_SINCE"]],
-        FLAG: [["REVOKE_ROLE"], ["ROLE_CHANGE", "OFFBOARDING"]],
-        FLAG_CONTENT: [["PACKAGE_CHANGE"], ["PACKAGE_CHANGE"]],
-    };
-    // „Kein Missstand“ nur, wo ein harmloser Grund typisch ist.
+    // Beschriftung von CONFIRMED bei einem Befund; erlaubt ist es, wo run.catalog es sagt (3.2). Erlaubte Codes, fester
+    // Status und die Hauptrollen-Regel liefert ebenfalls der Katalog.
     const CONFIRMS = { SELF_INITIATED: "Vergabe abgestimmt" };
     const STEP_LABELS = { choose: "Maßnahme wählen", change: "Maßnahme wechseln", status: "Stand", comment: "Kommentar", reason: "Begründung" };
     const SIDE_LABELS = {};
@@ -72,7 +62,6 @@
         { id: "added", label: "Neu" },
         { id: "removed", label: "Entzogen" },
         { id: "package", label: "Paket", optional: true },
-        { id: "alt", label: "Vertretung", optional: true },
         { id: "self", label: "Eigene", optional: true },
         { id: "assist", label: "Angefragt", optional: true },
     ];
@@ -109,13 +98,13 @@
     const contentRow = rows => rows.find(isContent) || null;
     const assignmentRows = rows => rows.filter(row => row.kind === "ASSIGNMENT");
 
-    // open: Befund oder Auffälligkeit, unentschieden · pending: unauffällig, zu bestätigen · blocked: eigene Position (E2)
+    // open: Befund oder Auffälligkeit, unentschieden · pending: unauffällig, zu bestätigen · blocked: eigene Position
     // · decided · info: Entzug läuft, ohne Pflicht · removed: im Zeitraum entzogen.
     function rowState(row) {
         const item = primary(row);
         if (item.decision) return "decided";
         if (!item.decision_required) return row.payload.status === "REVOKED" ? "removed" : "info";
-        if (!item.can_decide && (item.self_affected || item.alt_reviewer_role)) return "blocked";
+        if (!item.can_decide && item.self_affected) return "blocked";
         return item.finding_code || item.flag ? "open" : "pending";
     }
 
@@ -143,15 +132,13 @@
 
     const changeOf = row => row.payload.change || null; // ADDED | REMOVED
 
-    // Paketänderungen im Zeitraum bei dieser Zuweisung; pending: nicht (vollständig) umgesetzt.
-    const rolloutOf = row => row.payload?.package_rollout || [];
-    const rolloutPending = row => rolloutOf(row).filter(entry => ["OPEN", "SKIPPED", "MISSING"].includes(entry.state));
+    // Paket-Drift dieser Zuweisung: jede Ressource, die fehlt bzw. noch da ist (GRANT/REVOKE).
+    const driftOf = row => row.payload?.package_drift || [];
 
-    function rolloutText(entry) {
-        const resource = `${entry.action === "ADDED" ? "+" : "−"} ${entry.resource.name}`;
-        const reason = entry.skip_reason ? ` (${SKIP_REASONS[entry.skip_reason] || entry.skip_reason})` : "";
-        const missing = entry.action === "ADDED" ? "nicht vergeben" : "nicht entzogen";
-        return `${resource}: ${entry.state === "MISSING" ? missing : ROLLOUT_LABELS[entry.state]}${reason}`;
+    function driftText(entry) {
+        const resource = `${entry.action === "GRANT" ? "+" : "−"} ${entry.resource.name}`;
+        if (entry.state === "SKIPPED") return `${resource}: übersprungen (${SKIP_REASONS[entry.skip_reason] || entry.skip_reason})`;
+        return `${resource}: ${entry.action === "GRANT" ? "nicht vergeben" : "nicht entzogen"}`;
     }
 
     // ---------- Prozesse (Karten neben der Tabelle) ----------
@@ -198,8 +185,8 @@
         case "TEMPORARY_EXPIRED": return `Ablauf ${german(payload.valid_until)} überschritten, Rolle noch aktiv`;
         case "REVOCATION_OVERDUE": return `Entzug fällig ${german(payload.revocation_due)}, zum Stichtag nicht erledigt`;
         case "PACKAGE_NOT_APPLIED": {
-            const missing = rolloutOf(row).filter(entry => entry.state === "MISSING");
-            return missing.map(entry => `${entry.resource.name} ${entry.action === "ADDED" ? "nicht vergeben" : "nicht entzogen"} (Paketänderung ${german(entry.changed_at)})`).join(" · ");
+            const missing = driftOf(row).filter(entry => entry.state === "MISSING");
+            return missing.map(entry => `${entry.resource.name} ${entry.action === "GRANT" ? "nicht vergeben" : "nicht entzogen"}`).join(" · ");
         }
         case "SELF_INITIATED": {
             const own = row.processes.find(entry => entry.payload.process.initiator?.id === payload.person?.id);
@@ -209,10 +196,12 @@
         }
     }
 
-    // Wer eine gesperrte Position entscheidet (E2): Prüfer außer mir, der Person und den Auslösern ihrer Prozesse.
+    // Wer eine gesperrte Position entscheidet (3.6): Prüferrolle und Vertretung außer mir, der Person und den Auslösern
+    // ihrer Prozesse.
     function deciders(row, run) {
         const excluded = new Set([run?.me, row.person?.id, ...row.processes.map(entry => entry.payload.process.initiator?.id)]);
-        return (run?.reviewer_role?.holders || []).filter(person => !excluded.has(person.id));
+        const people = [...(run?.reviewer_role?.holders || []), ...(run?.deputy_role?.holders || [])];
+        return people.filter((person, index) => !excluded.has(person.id) && people.findIndex(other => other.id === person.id) === index);
     }
 
     // Einordnung ohne Bewertung; run für die Namen der Entscheider bei gesperrten Positionen (E2).
@@ -220,11 +209,6 @@
         const state = rowState(row);
         const payload = row.payload;
         if (state === "blocked") {
-            const alt = primary(row).alt_reviewer_role;
-            if (alt) {
-                const holders = (run?.alt_reviewer_role?.holders || []).map(person => person.name).join(", ");
-                return { tone: "muted", title: classOf(row).label, text: `Eigene Position: entscheidet ${alt.name}${holders ? ` (${holders})` : ""}` };
-            }
             const others = deciders(row, run).map(person => person.name);
             return { tone: "muted", title: classOf(row).label, text: `Eigene Position: entscheiden ${others.join(", ") || "andere Prüfer"}` };
         }
@@ -252,8 +236,7 @@
         case "findings": return Boolean(item.finding_code || item.flag);
         case "added": return changeOf(row) === "ADDED";
         case "removed": return changeOf(row) === "REMOVED";
-        case "package": return rolloutPending(row).length > 0;
-        case "alt": return Boolean(item.alt_reviewer_role);
+        case "package": return driftOf(row).length > 0;
         case "self": return Boolean(item.self_affected);
         case "assist": return Boolean(item.assist?.length);
         default: return true;
@@ -301,50 +284,38 @@
 
     // ---------- Bewerten ----------
 
-    const primaryRole = run => run?.evidence?.role?.type === "PRIMARY";
-
     // Vorschlag bei überfälligem Entzug: heute erledigt → inzwischen entzogen, sonst weiter offen. Paket nicht
-    // umgesetzt: Nachzug beauftragen, außer die fehlenden Aufgaben sind heute erledigt.
+    // umgesetzt: Nachzug beauftragen (eine fehlende Ressource hat keine Aufgabe, deren Stand etwas anderes nahelegt).
     function suggestion(row) {
-        if (primary(row).finding_code === "PACKAGE_NOT_APPLIED") {
-            const missing = rolloutOf(row).filter(entry => entry.state === "MISSING");
-            return missing.every(entry => entry.task?.current?.status === "DONE") ? "APPLIED_SINCE" : "REEVALUATE";
-        }
+        if (primary(row).finding_code === "PACKAGE_NOT_APPLIED") return "REEVALUATE";
         if (primary(row).finding_code !== "REVOCATION_OVERDUE") return null;
         return row.payload.task?.current?.status === "DONE" ? "DONE_SINCE" : "STILL_OPEN";
     }
 
-    function catalogKey(row) {
-        const item = primary(row);
-        if (item.flag) return isContent(row) ? "FLAG_CONTENT" : "FLAG";
-        return item.finding_code;
-    }
-
-    // Optionen der Zeile; rows wird wie in der Systemkontrolle übergeben, run entscheidet Hauptrolle oder nicht.
+    // Optionen der Zeile aus dem Katalog des Laufs (Hauptrollen-Regel schon aufgelöst); rows wie in der Systemkontrolle.
     function optionsFor(row, rows, run) {
         const code = primary(row).finding_code;
-        const ids = (CATALOG[catalogKey(row)] || [[], []])[primaryRole(run) ? 1 : 0];
         const suggested = suggestion(row);
-        const options = ids.map(id => ({ id, label: REMEDIES[id].label, side: null, suggested: id === suggested }));
-        options.push({ id: "OTHER", label: REMEDIES.OTHER.label, side: null });
-        if (CONFIRMS[code] && !primary(row).flag) options.push({ id: "CONFIRM", label: CONFIRMS[code], side: null, confirm: true });
+        const options = B.catalogOptions(run, row, REMEDIES, id => ({ side: null, suggested: id === suggested }));
+        if (B.catalogOf(run, row).confirm && !primary(row).flag) {
+            options.push({ id: "CONFIRM", label: CONFIRMS[code] || "Kein Missstand", side: null, confirm: true });
+        }
         return options;
     }
 
-    function statusFixed(option) {
-        return option === "CONFIRM" || Boolean(REMEDIES[option]?.fixed);
+    function statusFixed(option, row, run) {
+        return option === "CONFIRM" || Boolean(B.fixedStatus(run, row, option));
     }
 
-    function selectOption(form, option) {
-        const status = REMEDIES[option]?.status;
-        return { ...form, option, status: status || (option === form.option ? form.status : "") };
+    function selectOption(form, option, row, run) {
+        return B.selectOption(form, option, row, run, REMEDIES);
     }
 
     function formFrom(row) {
         return B.formFrom(row);
     }
 
-    function buildDecision(form, row) {
+    function buildDecision(form, row, run) {
         const comment = String(form.comment || "").trim();
         const ref = String(form.ref || "").trim();
         if (!form.option) return { error: "Maßnahme wählen" };
@@ -352,7 +323,7 @@
         if (comment.length > B.COMMENT_MAX) return { error: `Kommentar höchstens ${B.COMMENT_MAX} Zeichen` };
         if (ref.length > B.REF_MAX) return { error: `Beleg höchstens ${B.REF_MAX} Zeichen` };
         if (form.option === "CONFIRM") {
-            if (!CONFIRMS[primary(row).finding_code]) return { error: "Maßnahme wählen" };
+            if (!B.catalogOf(run, row).confirm) return { error: "Maßnahme wählen" };
             return { payload: { decision: "CONFIRMED", remedy_status: null, remedy_action: null, remedy_ref: null, comment } };
         }
         if (!STATUS_LABELS[form.status]) return { error: "Behoben oder eingeleitet wählen" };
@@ -380,20 +351,14 @@
 
     // ---------- Kontakt ----------
 
-    function contactPerson(row) {
-        return row.person;
-    }
-
     function rowTasks(row) {
         return row.payload.task ? [row.payload.task] : [];
     }
 
-    // Mitwirkung (bei E2-Positionen auch die Vertretung, pool kommt vom Fenster), die Person, die offene Entzugsaufgabe.
-    function contacts(row, pool, meId) {
-        const asked = new Set((primary(row).assist || []).map(entry => entry.to.id));
-        const options = pool.map(person => ({ id: `assist:${person.id}`, label: `Mitwirkung: ${person.name}${asked.has(person.id) ? " (angefragt)" : ""}` }));
-        const person = row.person;
-        if (person && person.is_active !== false && person.id !== meId) options.push({ id: "person", label: `${person.name} anschreiben` });
+    // Mitwirkung (Prüferrolle und Vertretung, pool kommt vom Fenster) und die offene Entzugsaufgabe. Die Person
+    // anschreiben gibt es in v1 nicht (SD-API K4).
+    function contacts(row, pool) {
+        const options = B.assistContacts(row, pool);
         const task = row.payload.task;
         if (task && OPEN_TASK.has(task.current?.status || task.status)) {
             const target = task.assignee ? task.assignee.name : `Backlog ${task.backlog?.name}`;
@@ -403,15 +368,6 @@
     }
 
     function compose(kind, args) {
-        const { run, me, row } = args;
-        const role = run.subject?.name || "";
-        if (kind === "person") {
-            return { subject: `Rückfrage zu deiner Rolle: ${role}`, block: `${me.name} bittet um Rückmeldung zu deiner Rolle ${role} (Kontrolle ${run.display_id}).`, link: "", limit: B.MESSAGE_MAX };
-        }
-        if (kind === "task-new") {
-            const block = `Anlass: Kontrolle ${run.display_id} (Rolle ${role}), Position ${row?.person?.name || "Rolleninhalt"}.`;
-            return { subject: "", block, link: "", limit: B.TASK_NOTE_MAX - block.length - 1 };
-        }
         return B.compose(kind, args);
     }
 
@@ -474,13 +430,13 @@
     }
 
     return {
-        CLASSES, REMEDIES, CATALOG, CONFIRMS, SIDE_LABELS, STEP_LABELS, STATUS_LABELS, QUICK_LABELS, QUICK_FILTERS, SORTS, FLAGGED, AUTO_LABEL,
-        ROLE_STATUS, RESOURCE_TYPES, PROVISIONING, PRIMARY_HINT, ROLLOUT_LABELS, SKIP_REASONS,
+        CLASSES, REMEDIES, CONFIRMS, SIDE_LABELS, STEP_LABELS, STATUS_LABELS, QUICK_LABELS, QUICK_FILTERS, SORTS, FLAGGED, AUTO_LABEL,
+        ROLE_STATUS, RESOURCE_TYPES, PROVISIONING, PRIMARY_HINT, DRIFT_LABELS, SKIP_REASONS,
         COMMENT_MAX: B.COMMENT_MAX, REF_MAX: B.REF_MAX, FLAG_MAX: B.FLAG_MAX, MESSAGE_MAX: B.MESSAGE_MAX, TASK_NOTE_MAX: B.TASK_NOTE_MAX,
         taskAccess: B.taskAccess, initials: B.initials, fold: B.fold,
         deciders, buildRows, primary, isContent, contentRow, assignmentRows, rowState, flaggable, selectable, tone, classOf, changeOf,
         effectOf, processCards, findingText, verdictOf, statusText, filterRows, quickCounts, sortRows,
-        rolloutOf, rolloutPending, rolloutText, bulkCandidates, suggestion, optionsFor, statusFixed, selectOption, formFrom, buildDecision, outcomeOf, decisionLabel,
-        contactPerson, rowTasks, contacts, compose, PROGRESS, progressOf, progress, summary, packageGroups,
+        driftOf, driftText, bulkCandidates, suggestion, optionsFor, statusFixed, selectOption, formFrom, buildDecision, outcomeOf, decisionLabel,
+        rowTasks, contacts, compose, PROGRESS, progressOf, progress, summary, packageGroups,
     };
 }));

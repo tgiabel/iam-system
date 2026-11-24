@@ -8,6 +8,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Body, Depends, File, Form, Query, UploadFile  # type: ignore
 from fastapi.responses import JSONResponse, Response  # type: ignore
 
+from app import control_config_mock as config_mock
 from app import control_system_mock as mock
 from app.authz import require_login
 
@@ -40,6 +41,21 @@ def _file(action, *args) -> Response:
 
 def _scenario(value: str) -> str:
     return value if value in mock.PERSONAS else "akademie"
+
+
+@router.get("/config")
+def config(scenario: str = Query("admin"), authz=Depends(require_login)):
+    return _call(config_mock.get_config, _scenario(scenario))
+
+
+@router.put("/config")
+def config_update(payload: dict = Body(...), scenario: str = Query("admin"), authz=Depends(require_login)):
+    return _call(config_mock.put_config, _scenario(scenario), payload)
+
+
+@router.get("/config/logs")
+def config_logs(scenario: str = Query("admin"), authz=Depends(require_login)):
+    return _call(config_mock.get_logs, _scenario(scenario))
 
 
 @router.get("/runs")
@@ -89,11 +105,6 @@ def decide_bulk(run_id: int, payload: dict = Body(...), scenario: str = Query("a
     return _call(mock.decide_bulk, _scenario(scenario), run_id, payload)
 
 
-@router.post("/runs/{run_id}/decisions/bulk-confirm")
-def bulk_confirm(run_id: int, payload: dict = Body(...), scenario: str = Query("akademie"), authz=Depends(require_login)):
-    return _call(mock.bulk_confirm, _scenario(scenario), run_id, payload)
-
-
 @router.post("/runs/{run_id}/assist")
 def assist(run_id: int, payload: dict = Body(...), scenario: str = Query("akademie"), authz=Depends(require_login)):
     return _call(mock.assist, _scenario(scenario), run_id, payload)
@@ -119,12 +130,6 @@ def task_logs(run_id: int, item_id: int, task_id: int, scenario: str = Query("ak
 def task_reminder(run_id: int, item_id: int, payload: dict = Body(default={}), scenario: str = Query("akademie"),
                   authz=Depends(require_login)):
     return _call(mock.task_reminder, _scenario(scenario), run_id, item_id, payload)
-
-
-@router.post("/runs/{run_id}/items/{item_id}/person-mail")
-def person_mail(run_id: int, item_id: int, payload: dict = Body(default={}), scenario: str = Query("akademie"),
-                authz=Depends(require_login)):
-    return _call(mock.person_mail, _scenario(scenario), run_id, item_id, payload)
 
 
 @router.post("/runs/{run_id}/upload")

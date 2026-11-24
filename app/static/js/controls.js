@@ -60,7 +60,7 @@
         return `<span class="ui-status-badge ui-status-badge-sm ${cls} ctl-status">${svg}${escapeHtml(label)}</span>`;
     }
 
-    const CAPACITY_LABELS = { REVIEWER: "Prüfer", ALT_REVIEWER: "Vertretung" };
+    const CAPACITY_LABELS = { REVIEWER: "Prüfer", DEPUTY: "Vertretung" };
 
     function progressBar(decided, required) {
         const pct = required ? Math.round((decided / required) * 100) : 0;
@@ -104,7 +104,7 @@
         const classes = ["ctl-card", `is-${stage}`];
         if (item.overdue) classes.push("is-overdue");
         if (!item.my_capacity) classes.push("is-foreign");
-        const capacity = item.my_capacity === "ALT_REVIEWER" ? chip("Vertretung", "accent") : "";
+        const capacity = item.my_capacity === "DEPUTY" ? chip("Vertretung", "accent") : "";
         const covered = Model.coveredLabel(item.period);
         const showProgress = (stage === "open" || stage === "progress") && progress.required > 0;
         const flags = capacity + Model.flags(item).map(flag => chip(flag.label, flag.tone)).join("");
@@ -238,8 +238,7 @@
     function progressBlock(run) {
         const progress = run.progress || {};
         if (run.status === "AWAITING_UPLOAD") return "";
-        const own = run.my_capacity === "ALT_REVIEWER";
-        const title = own ? "Deine Positionen" : "Fortschritt";
+        const title = "Fortschritt";
         if (run.status === "COMPLETED") {
             return block("Ergebnis", rows([
                 ["Positionen", String(progress.required)],
@@ -253,7 +252,7 @@
             ["Befunde offen", progress.findings_open ? String(progress.findings_open) : null],
             ["Abweichungen", progress.deviations ? String(progress.deviations) : null],
             ["Eigene, gesperrt", progress.self_blocked ? String(progress.self_blocked) : null],
-            ["Wartet auf Vertretung", progress.alt_open ? String(progress.alt_open) : null],
+            ["Ohne Entscheider", progress.no_decider ? String(progress.no_decider) : null],
         ]));
     }
 
@@ -271,13 +270,13 @@
 
     function responsibilityBlock(run) {
         const entries = [["Prüferrolle", `<strong>${escapeHtml(run.reviewer_role?.name)}</strong> ${people(run.reviewer_role?.holders)}`]];
-        const alt = run.alt_reviewer_role;
-        if (alt) {
-            const open = alt.open ? ` ${chip(`${alt.open} offen`, "purple")}` : "";
-            entries.push(["Vertretung", `<strong>${escapeHtml(alt.name)}</strong>${open} ${people(alt.holders)}`]);
-        }
+        // Vertretung (3.6): Prüferrolle der Prüferrolle, gleiche Rechte, benachrichtigt nur bei Eskalation.
+        const deputy = run.deputy_role;
+        entries.push(["Vertretung", deputy ? `<strong>${escapeHtml(deputy.name)}</strong> ${people(deputy.holders)}` : "–"]);
+        if (run.escalated_at) entries.push(["Eskaliert", escapeHtml(Model.formatDateTime(run.escalated_at))]);
         entries.push(["Du", run.my_capacity ? escapeHtml(CAPACITY_LABELS[run.my_capacity]) : "Einsicht"]);
-        const gap = run.config_gap ? `<p class="ctl-note is-error">Prüferrolle ohne Inhaber</p>` : "";
+        const GAPS = { control_role_without_holders: "Prüferrolle ohne Inhaber", no_decider: "Positionen ohne Entscheider" };
+        const gap = GAPS[run.config_gap?.code] ? `<p class="ctl-note is-error">${GAPS[run.config_gap.code]}</p>` : "";
         return block("Verantwortung", gap + rows(entries));
     }
 
@@ -311,7 +310,7 @@
 
     function renderRunPanel(run) {
         const chips = [statusBadge(run)];
-        if (run.my_capacity === "ALT_REVIEWER") chips.push(chip("Vertretung", "accent"));
+        if (run.my_capacity === "DEPUTY") chips.push(chip("Vertretung", "accent"));
         setPanelHead(run, run.display_id, chips);
 
         const dueInfo = Model.dueInfo(run, state.today);
@@ -383,7 +382,7 @@
     // Fester Fenstername je Lauf: ein zweiter Klick holt denselben Tab nach vorn.
     function openRunTab(runId) {
         const query = ctx.mock ? `?mock=${encodeURIComponent(ctx.mock)}` : "";
-        window.open(`/controls/${encodeURIComponent(runId)}${query}`, `sofa-control-${runId}`)?.focus();
+        window.open(`/iks/${encodeURIComponent(runId)}${query}`, `sofa-control-${runId}`)?.focus();
     }
 
     // ---------- Laden und Ereignisse ----------
@@ -452,7 +451,12 @@
             if (event.key === "Escape" && overlay.classList.contains("active")) closePanel();
         });
 
-        if (ctx.can_view_all) $("ctl-only-mine").hidden = false;
+        if (ctx.can_view_all) {
+            $("ctl-only-mine").hidden = false;
+            const config = $("ctl-config");
+            config.href = ctx.mock ? `/iks/config?mock=${encodeURIComponent(ctx.mock)}` : "/iks/config";
+            config.hidden = false;
+        }
         const persona = $("ctl-persona");
         if (ctx.mock && ctx.personas?.length) {
             persona.innerHTML = ctx.personas.map(p => `<option value="${escapeHtml(p.key)}"${p.key === ctx.mock ? " selected" : ""}>`

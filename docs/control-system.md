@@ -10,9 +10,9 @@ zweite Darstellung derselben Läufe (Inventar unten).
 
 ## Etappen
 
-1. **Übersicht und Detailpanel** (Mock steht): Seite `/controls` mit Zeitachse, Kacheln, Panel, manuellem Auslöser.
+1. **Übersicht und Detailpanel** (Mock steht): Seite `/iks` mit Zeitachse, Kacheln, Panel, manuellem Auslöser.
 2. **Konfiguration und Archiv** für `SOFA-PAGE-CTRL`: Lücken (`gaps`), Einstellungen, Archiv der alten Snapshots.
-3. **Kontrollfenster** `/controls/<run_id>` je Lauf: Positionen, Bewertung, Sammelbestätigung, Upload,
+3. **Kontrollfenster** `/iks/<run_id>` je Lauf: Positionen, Bewertung, Sammelbestätigung, Upload,
    Abschluss, Nachweis und Druck. System-, Prozess- und Rollenkontrolle stehen als Mock (U11–U22, U23–U28,
    U29–U36).
 4. **Pflege** der verantwortlichen Rolle in den Rollendetails, dazu Turnus und Listenlieferant in den
@@ -30,8 +30,8 @@ grün (475 Tests, Befehl unter „Übergabe … Prüfen“).
 
 | Teil | Aufruf (`sofa-dev`) | Konzept | Contract | Stand |
 |---|---|---|---|---|
-| Übersicht und Panel | `/controls?mock=akademie\|fuehrung\|admin` | U1–U10 | 1–6 | zur Abnahme |
-| Systemkontrolle | `/controls/<run_id>?mock=admin` (Mail & Office) | U11–U22 | 7–12 | zur Abnahme |
+| Übersicht und Panel | `/iks?mock=akademie\|fuehrung\|admin` | U1–U10 | 1–6 | zur Abnahme |
+| Systemkontrolle | `/iks/<run_id>?mock=admin` (Mail & Office) | U11–U22 | 7–12 | zur Abnahme |
 | Prozesskontrolle | Kachel „Entzüge“, Persona `fuehrung` | U23–U28 | 13 | erster Entwurf freigegeben |
 | Rollenkontrolle | Skill Beschwerde (`akademie`), Homeoffice und Verwaltungsleitung (`fuehrung`) | U29–U36, U31a | 14 | zwei Runden, Abnahme offen |
 
@@ -60,14 +60,14 @@ Was in der Review zu prüfen ist:
 - „Kontrollen“ ist ein eigener Hauptmenüpunkt neben „Aufgaben“, mit Zähler. Er steht nicht auf der Aufgabenseite,
   denn die ist voll genug. Er steht auch nicht im Admin-Menü, weil das nur mit `SOFA-PAGE-USER/SYS/ROLE/COMPUTER`
   erscheint und die Prüfer (Leitungen, Teamleitungen, Betriebsrat) diese Rechte nicht haben.
-- Sichtbar ist der Menüpunkt für Inhaber einer Prüferrolle, für Vertretungen mit offenen Positionen und für
-  `SOFA-PAGE-CTRL`. Ein Seitenrecht für Prüfer gibt es nicht; die Prüferrolle ist das Recht (Kern des Modells).
+- Sichtbar ist der Menüpunkt für Inhaber einer Prüferrolle oder einer Vertretung (Prüfer der Prüferrolle, finales
+  Konzept 3.6) und für `SOFA-PAGE-CTRL`. Ein Seitenrecht für Prüfer gibt es nicht; die Prüferrolle ist das Recht (Kern des Modells).
 - Folge für Befund B3: Leitungen brauchen **kein** `SOFA-PAGE-TODO`. Damit sehen sie auch keine Aufgaben ohne
   Backlog.
 - Folge für den Contract: `board_stage` und die Inbox als Kartenquelle der Aufgabenseite entfallen. Die Seite
   nutzt eine Liste mit serverseitiger Sichtbarkeit (Backend-Request, Abschnitt 1).
 - Zähler: Läufe, in denen die Person jetzt etwas tun kann. Als Prüfer sind das entscheidbare Positionen oder ein
-  ausstehender Upload, als Vertretung die eigenen offenen Positionen.
+  ausstehender Upload, als Vertretung nur überfällige Läufe (Eskalation, finales Konzept 1.7).
 
 ### U2 Senkrechte Zeitachse nach Quartalen
 
@@ -102,8 +102,8 @@ Was in der Review zu prüfen ist:
 
 - Prüfer sehen alle Läufe ihrer Prüferrollen über alle Zeiträume, auch die abgeschlossenen. Das ist ihr
   Nachweis.
-- Eine Vertretung sieht einen Lauf, solange dort eine Position für sie offen ist, und danach, wenn sie
-  mitgewirkt hat.
+- Die Vertretung (Prüferrolle der Prüferrolle) sieht alle Läufe, in denen ihre Rolle Vertretung ist, ebenfalls über
+  alle Zeiträume, und darf sie wie der Prüfer bearbeiten (finales Konzept 3.6).
 - `SOFA-PAGE-CTRL` sieht alle Läufe. Fremde Läufe stehen flach ohne Schatten da.
 
 ### U5 Kachel
@@ -125,9 +125,8 @@ Was in der Review zu prüfen ist:
   | Vertretung | Die Person wirkt als Vertretung mit (Prüfer ist der Normalfall und bekommt keinen Chip). |
   | Keine Prüfer | Die Prüferrolle hat keine Inhaber. |
   | Wartet auf Liste | Upload der Systemkontrolle fehlt. |
-  | Mitwirkung · n | Vertretung mit n eigenen offenen Positionen. |
+  | n ohne Entscheider | Positionen, die niemand aus Prüferrolle und Vertretung entscheiden darf (`no_decider`). |
   | n eigene gesperrt | Positionen, die die Person selbst betreffen (E2). |
-  | Wartet auf Vertretung · n | Positionen bei der Ersatzrolle. |
   | n Befunde offen | Offene Positionen mit automatischem Befund. |
 
 - **Bevorstehend**: nur Art und Titel, gestrichelt, ohne Badge.
@@ -152,7 +151,7 @@ Was in der Review zu prüfen ist:
 
 ### U7 Ausführung im eigenen Tab
 
-- „Kontrolle öffnen“ öffnet `/controls/<run_id>` in einem eigenen Tab mit festem Fensternamen je Lauf
+- „Kontrolle öffnen“ öffnet `/iks/<run_id>` in einem eigenen Tab mit festem Fensternamen je Lauf
   (`sofa-control-<id>`). Ein zweiter Klick holt denselben Tab nach vorn. Ein Popup-Fenster gibt es nicht.
 - Der Nachweis ist dieselbe Seite im Lesemodus mit Druckansicht. Einen zweiten Renderer gibt es nicht.
 
@@ -161,13 +160,14 @@ Was in der Review zu prüfen ist:
 - Jede Bewertung wird sofort gespeichert (`PUT …/decision`, wie im Contract) und ist für Mitprüfer sichtbar.
 - Beim Schließen warnt SOFA nur bei einem offenen Kommentarentwurf oder einer laufenden Anfrage.
 
-### U9 Vertretung
+### U9 Vertretung (neu gefasst am 24.11.2026, finales Konzept 1.5, 3.6)
 
-- E2 bleibt unverändert. Eine zweite verantwortliche Rolle als Mitprüferin ist verworfen: Coach B könnte sonst
-  die Schulungen von Coach A bestätigen, und die Funktionstrennung „Antrag und Kontrolle bei verschiedenen
-  Rollen“ (UHB 2.1) fiele weg.
-- Die Kachel unterscheidet trotzdem zwischen Prüfer und Vertretung und zeigt die Mitwirkungspflicht. Nur die
-  Rollenkontrolle kennt Sperre und Umleitung; Prozess- und Systemkontrolle markieren nur (E3).
+- Jeder Lauf hat eine Vertretung: die Prüferrolle der Prüferrolle. Sie hat dieselben Rechte wie der Prüfer, ohne
+  Einladung, wird aber nur bei Überfälligkeit benachrichtigt. Es gibt keine weitere Stufe.
+- Eine zweite verantwortliche Rolle als Mitprüferin bleibt verworfen: Coach B könnte sonst die Schulungen von
+  Coach A bestätigen, und die Funktionstrennung „Antrag und Kontrolle bei verschiedenen Rollen“ (UHB 2.1) fiele weg.
+- Die Kachel zeigt den Chip „Vertretung“. Nur die Rollenkontrolle sperrt eigene Positionen; Prozess- und
+  Systemkontrolle markieren nur (E3).
 
 ### U10 Manueller Auslöser
 
@@ -220,10 +220,10 @@ Status und Aktionen sind getrennt, damit klar ist, was klickbar ist. Text steht 
   | Entschieden | – | Details |
 
   ⓘ entfällt: Der Klick auf die Zeile öffnet die Details überall, wo nicht bearbeitet wird.
-- **✉ Anschreiben** öffnet ein Menü mit allen Kontaktwegen der Position (U18, U20): je übrigem Prüfer
-  „Mitwirkung: <Name>“, „<Person> anschreiben“ (betroffene Person, aktiv und nicht der Prüfer selbst),
-  „<Bearbeiter> erinnern · Aufgabe #…“ bzw. „Backlog <Team> erinnern · Aufgabe #…“ (offene Aufgabe am Konto). Die
-  aufgeklappte Zeile enthält dafür keine Buttons.
+- **✉ Anschreiben** öffnet ein Menü mit den Kontaktwegen der Position (U18, U20): je übriger Person aus Prüferrolle
+  und Vertretung „Mitwirkung: <Name>“ und „<Bearbeiter> erinnern · Aufgabe #…“ bzw. „Backlog <Team> erinnern ·
+  Aufgabe #…“ (offene Aufgabe am Konto). Die betroffene Person anzuschreiben entfällt in v1 (SD-API K4: kein
+  Reply-To). Die aufgeklappte Zeile enthält dafür keine Buttons.
 - **⚠ Auffälligkeit erfassen** (U22): erst beschreiben, dann ist die Position offen und braucht eine Maßnahme.
 - Die aufgeklappte Zeile ist keine eigene Karte. Sie liegt direkt unter der Zeile auf einer etwas dunkleren Fläche
   mit Schatten an der Oberkante, damit sie sich von der Zeile absetzt.
@@ -347,12 +347,13 @@ Ziel: Auf einem Laptop (1366×768) soll die Tabelle den größten Teil der Höhe
 
 ### U18 Mitwirkung anfragen
 
-- Im ✉-Menü der Zeile (U12) steht je übrigem Inhaber der Prüferrolle ein Eintrag „Mitwirkung: <Name>“ (bei
-  E2-Positionen der Rollenkontrolle zusätzlich die Vertretung). Eine Anfrage geht an genau eine Person; schon
-  Angefragte tragen „(angefragt)“.
+- Im ✉-Menü der Zeile (U12) steht je übrigem Inhaber von Prüferrolle und Vertretung ein Eintrag „Mitwirkung:
+  <Name>“. Eine Anfrage geht an genau eine Person; schon Angefragte tragen „(angefragt)“.
+- Hat der Empfänger kein eindeutiges Postfach (`422 recipient_no_mailbox`) oder ist der Versand abgeschaltet
+  (`503 mail_disabled`), nennt der Dialog das unter dem Text.
 - Der Dialog hat einen Umschalter „Diese Position | Ganze Kontrolle“. Er ändert Betreff, festen Text und Link:
   - Position: „Mitwirkung an einer Position: <Kontrolle>“, „<Name> bittet dich um Mitwirkung an einer Position der
-    Kontrolle <KTR-…>.“, Link `/controls/<run_id>?item=<item_id>` (öffnet das Fenster, klappt die Position auf).
+    Kontrolle <KTR-…>.“, Link `/iks/<run_id>?item=<item_id>` (öffnet das Fenster, klappt die Position auf).
   - Kontrolle: „Mitwirkung: <Kontrolle>“, „<Name> bittet dich um Mitwirkung an der Kontrolle <KTR-…>.“, Link auf das
     Fenster.
 - Nachrichten haben immer einen festen, nicht bearbeitbaren Block vorne (grau, gestrichelt abgesetzt) und darunter
@@ -363,7 +364,7 @@ Ziel: Auf einem Laptop (1366×768) soll die Tabelle den größten Teil der Höhe
 
 ### U19 Folgen der Entscheidungen U7 und U8
 
-- Eigener Tab: Die Übersicht öffnet `/controls/<run_id>` mit `window.open(url, "sofa-control-<id>")`. Damit gibt es
+- Eigener Tab: Die Übersicht öffnet `/iks/<run_id>` mit `window.open(url, "sofa-control-<id>")`. Damit gibt es
   keine Rückmeldung an die Übersicht; sie zeigt neue Stände erst nach dem Neuladen bzw. dem nächsten Öffnen des
   Panels. Im Kontrollfenster selbst wirkt jede Bewertung sofort auf Kopf und Zähler.
 - Gleichzeitiges Bewerten (E5) überschreibt ohne Konfliktprüfung; maßgeblich ist der letzte Stand mit Bearbeiter.
@@ -382,13 +383,11 @@ Ziel: Auf einem Laptop (1366×768) soll die Tabelle den größten Teil der Höhe
   Empfänger sind der Bearbeiter, wenn die Aufgabe übernommen ist, sonst alle des Backlogs. Fester Block „Erinnerung
   aus Kontrolle <KTR-…>: bitte erledigen, fällig <Datum>.“, dazu eigener Text. Block und Text stehen danach auch als
   Notiz in der Aufgabe; zusammen höchstens 255 Zeichen (`task_logs.comment`), der Zähler zeigt den Rest.
-- Die betroffene Person anschreiben: fester Block „<Name> bittet um Rückmeldung zu deinem Konto <Kennung> in
-  <System> (Kontrolle <KTR-…>).“, dazu eigener Text. Nur an aktive Personen, nie an den Prüfer selbst. Die Person ist
-  die am SOFA-Konto bzw. an der Zuweisung, bei „Nur in Liste“ ein eindeutiger Namenstreffer ohne Zugang.
-- Neue Aufgaben aus der Kontrolle (Schnellzugriff Rollenvergabe/Rollenentzug): Vor dem Öffnen fragt ein Dialog die
-  Notiz für die neue Aufgabe ab, fester Block „Anlass: Kontrolle <KTR-…> (<System>), Position <Kennung>.“ plus
-  eigener Text (zusammen höchstens 255 Zeichen). Die Userverwaltung bekommt die Notiz über den Deep Link und schreibt
-  sie nach dem Anlegen als erste Notiz in die Aufgabe. Im Mock nur angedeutet.
+- Den festen Block baut der Server; SOFA zeigt ihn als Vorschau. Ist der Text zu lang, nennt `422 too_long` mit
+  `limit` die erlaubte Länge des eigenen Texts (P5).
+- Schnellzugriffe (Rollenvergabe, Rollenentzug …) öffnen den bestehenden Dialog direkt in einem neuen Tab. Eine Notiz
+  für die neue Aufgabe gibt es nicht (SD-API K2: Rollenentzug und Wechsel legen ihre Aufgaben erst am Meilenstein
+  an); den Bezug dokumentiert der Beleg (Prozess-ID).
 
 ### U21 Fortschritt über alle Positionen
 
@@ -532,13 +531,11 @@ spät). In der Systemkontrolle nennen sie SOFA oder das System.
 ### U28 Kontakt
 
 - Im ✉-Menü der Zeile stehen:
-  - je übrigem Prüfer die Mitwirkung (U18);
-  - „<Auslöser> anschreiben (Auslöser)“, Rückfrage zur Meldung;
-  - „<Person> anschreiben“, nur wenn die Person aktiv ist, also nicht beim Offboarding;
+  - je übriger Person aus Prüferrolle und Vertretung die Mitwirkung (U18);
   - je **offener** Entzugsaufgabe die Erinnerung an Bearbeiter oder Backlog (U20). Ist der Entzug heute erledigt,
     entfällt die Erinnerung.
-- Fester Block der Rückfrage: „<Name> bittet um Rückmeldung zum <Art> #<Nummer> (Kontrolle <KTR-…>).“
-- Schnellzugriff bei „Abbruch unbegründet“ (Rollenentzug): Notiz „Anlass: Kontrolle <KTR-…> (Entzüge), Prozess #<Nummer>.“ (U20).
+- Auslöser oder Person anschreiben entfällt in v1 (SD-API K4).
+- Schnellzugriff bei „Abbruch unbegründet“: Rollenentzug im neuen Tab, ohne Notiz (U20).
 
 ## Kontrollfenster der Rollenkontrolle (Dialog 23.11.2026)
 
@@ -559,7 +556,7 @@ Auswahl.
   einer Stelle (Wunsch des Nutzers).
 - Änderung im Zeitraum wie im Diff der Systemkontrolle: `+` grün und die Zeile leicht grün getönt (im Zeitraum
   zugewiesen), `−` rot, Zeile gedämpft und durchgestrichen (im Zeitraum entzogen).
-- Schnellfilter: Offen, Befunde, Neu, Entzogen, dazu Paket (U31a), Vertretung, Eigene und Angefragt, wenn es welche gibt. „Offen“
+- Schnellfilter: Offen, Befunde, Neu, Entzogen, dazu Paket (U31a), Eigene und Angefragt, wenn es welche gibt. „Offen“
   zählt nur, was der Betrachter jetzt entscheiden kann. Die Suche läuft über Person, PNR, Hauptrolle, Team und die
   Prozesse der Zeile.
 - Standardsortierung: Befunde nach Klasse (Entzug überfällig, Person ausgetreten, Ablauf überschritten,
@@ -598,31 +595,29 @@ Auswahl.
 - Unten die Bewertung der Position `CONTENT`: „Inhalt bestätigen“ oder „Auffälligkeit erfassen“ (U22), danach
   Maßnahme „Paketänderung“ oder „Sonstige“. Bewertung, Ändern und Zurücksetzen stehen im Panel.
 
-### U31a Kam die Paketänderung bei allen an? (Dialog 23.11.2026)
+### U31a Kam die Paketänderung bei allen an? (Dialog 23.11.2026, neu gefasst 24.11.2026)
 
-Eine Paketänderung wirkt auf alle, die die Rolle schon vorher hatten. In SOFA läuft das über die Paket-Neubewertung
-(Aufgaben „Ressource vergeben/entziehen“, Personen mit offenem Prozess, geplantem Entzug usw. werden übersprungen).
-Die Kontrolle prüft deshalb nicht nur die Änderung, sondern auch ihre Umsetzung:
+Eine Paketänderung wirkt auf alle, die die Rolle schon vorher hatten. Die Kontrolle prüft deshalb nicht die
+Historie je Änderung, sondern beim Einfrieren den Stand: Was würde die Paket-Neubewertung für R jetzt tun (Probelauf,
+finales Konzept 3.1 mit SD-API K1)?
 
-- Je Zuweisung und Änderung ein Stand: **umgesetzt**, **Nachzug läuft** (Aufgabe offen), **übersprungen** (mit Grund
-  der Neubewertung), **fehlt** (keine Aufgabe oder storniert) oder **mit der Zuweisung** (Rolle erst nach der Änderung
-  bekommen, das neue Paket kam mit).
-- **Fehlt** ist Befund an der Zuweisung: „Paketänderung nicht umgesetzt“ („Chat-Vorlagen Beschwerde nicht vergeben
-  (Paketänderung 11.08.2026)“ bzw. „… nicht entzogen“). Maßnahmen: „Nachzug beauftragt“ (eingeleitet) oder
-  „Inzwischen umgesetzt“ (behoben, Vorschlag, wenn die Aufgabe heute erledigt ist), „Sonstige“. Kein „kein
-  Missstand“: Wer die Rolle hat, soll ihr Paket haben.
-- **Nachzug läuft** und **übersprungen** sind Hinweise ohne Befund („Paket: Nachzug läuft“ unter der Prüfung). Ein
-  übersprungener Bestandsinhaber mit geplantem Entzug ist kein Missstand.
-- In der Leiste steht unter jeder Änderung die Bilanz der Neubewertung („Neubewertung 12.08.2026: 28 umgesetzt ·
-  1 Nachzug läuft · 1 übersprungen · 2 fehlt“), ohne Neubewertung rot „Keine Neubewertung“. „Betroffene zeigen“
-  schließt die Leiste und setzt den Schnellfilter **Paket** (alle Zeilen mit offenem, übersprungenem oder fehlendem
-  Stand).
-- Die Details zeigen unter „Paket“ je Änderung den Stand mit Aufgabennummer.
+- Je Zuweisung die **Drift** (`package_drift`): eine Ressource **fehlt** (`GRANT`) bzw. ist **noch vorhanden**
+  (`REVOKE`), oder sie wurde **übersprungen**, weil sie in einem offenen Prozess hängt (mit dessen Aufgabe).
+- Personen, die die Neubewertung ganz überspringt (Rolle beantragt, Entzug geplant, Offboarding), haben keine Drift.
+  Ein laufender Nachzug ist keine Drift.
+- **Fehlt** ist Befund an der Zuweisung: „Paketänderung nicht umgesetzt“ („Chat-Vorlagen Beschwerde nicht vergeben“
+  bzw. „… nicht entzogen“). Maßnahmen: „Nachzug beauftragt“ (eingeleitet, Vorschlag) oder „Inzwischen umgesetzt“
+  (behoben, fest), „Sonstige“. Kein „kein Missstand“: Wer die Rolle hat, soll ihr Paket haben.
+- **Übersprungen** ist ein Hinweis ohne Befund („Paket: übersprungen“ unter der Prüfung).
+- In der Leiste steht unter „Paket bei den Inhabern“ je Ressource die Bilanz („2 fehlt · 1 übersprungen“), ohne
+  Drift „Bei allen Inhabern vollständig“. „Betroffene zeigen“ schließt die Leiste und setzt den Schnellfilter
+  **Paket** (alle Zeilen mit Drift).
+- Die Details zeigen unter „Paket“ je Ressource den Stand, bei „übersprungen“ mit Aufgabennummer.
+- Die Drift umfasst auch ältere Änderungen. Das ist gewollt.
 - Weil eine ausgelassene Neubewertung viele Bestandsinhaber gleichzeitig trifft, gibt es wie in der
   Prozesskontrolle „Gleiche Bewertung auch für“ (U27) für offene Positionen mit demselben Befund.
-- Mock: Skill Beschwerde (`akademie`): Altvorlagen entfernt (1 nicht entzogen, Aufgabe storniert), Chat-Vorlagen
-  hinzugefügt (1 Nachzug läuft, 1 übersprungen wegen geplantem Entzug, 2 fehlen: einmal „in offenem Prozess“
-  übersprungen und nie nachgeholt, einmal Aufgabe storniert).
+- Mock: Skill Beschwerde (`akademie`): Altvorlagen bei einer Person noch vorhanden, Chat-Vorlagen fehlen bei zweien,
+  bei einer übersprungen (offener Prozess).
 
 ### U32 Bestätigen als Auswahl (Rezertifizierung)
 
@@ -632,8 +627,8 @@ Die Kontrolle prüft deshalb nicht nur die Änderung, sondern auch ihre Umsetzun
 - In der Statusspalte steht je zu bestätigender Zeile ein Kästchen, im Tabellenkopf „Alle gezeigten wählen“
   (berücksichtigt Filter und Suche). Umschalt-Klick wählt einen Bereich. Unten erscheint die Leiste „n ausgewählt ·
   n bestätigen · Auswahl aufheben“.
-- Jede Position wird einzeln mit Bearbeiter gespeichert (`bulk-confirm`, 9.4). Positionen mit Befund, eigene und
-  fremde meldet die Antwort je Position. Einzeln bestätigen geht auch in den Details („Bestätigen“).
+- Jede Position wird einzeln mit Bearbeiter gespeichert (`decisions/bulk` mit `CONFIRMED`, SD-API K6). Eigene
+  Positionen und solche ohne Pflicht meldet die Antwort je Position; Positionen mit Befund lassen sich nicht wählen. Einzeln bestätigen geht auch in den Details („Bestätigen“).
 - Bestätigt heißt im Symbol-Tooltip, in der Spalte Prüfung und im Nachweis „Bestätigt“, nicht „Kein Missstand“.
 - Wer eine Zuweisung nicht bestätigen will, erfasst eine Auffälligkeit (⚠, U22, „Was spricht gegen die
   Zuweisung?“). Danach folgt die Maßnahme.
@@ -658,17 +653,18 @@ Der Befund steht fest (Abgleich), gewählt wird die Maßnahme mit Stand eingelei
   Erinnern an die Entzugsaufgabe geht über ✉, solange sie heute offen ist.
 - `SELF_INITIATED` hängt an der Zuweisung, die der selbst ausgelöste Prozess gesetzt hat (U30).
 
-### U34 Eigene Positionen und Vertretung (E2)
+### U34 Eigene Positionen und Vertretung (neu gefasst 24.11.2026)
 
 - Betroffen ist, wer die Zuweisung hält oder einen ihrer Prozesse im Zeitraum ausgelöst hat. Die Zeile zeigt den
   Chip „Eigene“ bzw. „Selbst ausgelöst“, links ein graues Schloss (grau = blockiert), in der Spalte Prüfung „Eigene
-  Position · S. Roth“ bzw. „Wartet auf Vertretung · Führungskraft“. Kästchen, ✎ und ⚠ fehlen.
-- Die Einordnung in den Details nennt die Entscheider mit Namen. Über ✉ lässt sich die Mitwirkung anfragen, bei
-  Positionen der Ersatzrolle auch bei deren Inhabern.
-- Die **Vertretung** sieht dasselbe Fenster mit dem Chip „Vertretung“. Der Filter „Vertretung“ ist vorgewählt. Nur
-  ihre Positionen sind bearbeitbar (bestätigen, Auffälligkeit, Maßnahme), Abschließen gibt es für sie nicht.
-- Im Fortschritt bilden Positionen bei anderen ein eigenes graues Segment „Bei anderen“. Sie sind nicht erledigt,
-  aber der Betrachter kann sie nicht erledigen.
+  Position“ mit den Entscheidern. Kästchen, ✎ und ⚠ fehlen.
+- Entscheiden dürfen alle übrigen Inhaber von Prüferrolle und Vertretung. Bleibt niemand übrig, ist die Position
+  ohne Entscheider (`no_decider`, Abschlussblocker); eine weitere Stufe gibt es nicht.
+- Die Einordnung in den Details nennt die Entscheider mit Namen. Über ✉ lässt sich die Mitwirkung anfragen.
+- Die **Vertretung** sieht dasselbe Fenster mit dem Chip „Vertretung“ und hat dieselben Rechte wie der Prüfer, auch
+  Abschließen.
+- Im Fortschritt bilden eigene Positionen ein graues Segment „Bei anderen“. Sie sind nicht erledigt, aber der
+  Betrachter kann sie nicht erledigen.
 
 ### U35 Details einer Zuweisung
 
@@ -724,7 +720,7 @@ was je Runde neu ist. Die SD-API-Session arbeitet diese Datei in ihren Plan ein 
 
 **Was am 23.11.2026 dazukam (Prozesskontrolle, UX U23–U28):**
 
-- Kontrollfenster `/controls/<run_id>` für `PROCESS`: eine Zeile je Entzugsprozess, Kästchen je Entzug, Details mit
+- Kontrollfenster `/iks/<run_id>` für `PROCESS`: eine Zeile je Entzugsprozess, Kästchen je Entzug, Details mit
   Vorprüfung und Entzügen, Verlauf je Entzug im Modal (`task_logs` mit Marken Frist/Stichtag), zweistufiges
   Bearbeiten (Befund einordnen → Maßnahme), gemeinsame Bewertung gleicher Befunde, Kontakt an Auslöser und offene
   Aufgaben.
@@ -742,7 +738,7 @@ was je Runde neu ist. Die SD-API-Session arbeitet diese Datei in ihren Plan ein 
 **Was am 23.11.2026 außerdem dazukam (Rollenkontrolle, UX U29–U36):**
 
 - Kontrollfenster für `ROLE`: Tabelle aller direkten Zuweisungen samt im Zeitraum entzogener, Prozesse als Karten
-  mit Linie zur Zeile, Rolleninhalt als Leiste links, Bestätigen als Auswahl (`bulk-confirm`), Sperre und Vertretung
+  mit Linie zur Zeile, Rolleninhalt als Leiste links, Bestätigen als Auswahl (`decisions/bulk`), Sperre und Vertretung
   nach E2.
 - Contract-Wünsche in Abschnitt 14 der Backend-Request-Datei: Prozesse ohne Pflicht mit `assignment_key`,
   `SELF_INITIATED` an der Zuweisung, entzogene Zuweisungen als Beleg, Payloads, Katalog, Schreibregeln.
@@ -752,15 +748,16 @@ was je Runde neu ist. Die SD-API-Session arbeitet diese Datei in ihren Plan ein 
   die Ansicht liefert Hooks (`body`, `details`, `mark`, `onClick` …, Liste in `control_run.js`). Ein Framework ist es
   nicht. Die Systemkontrolle könnte bei Bedarf genauso herausgezogen werden.
 - Rechte je Position: Das Fenster fragt `item.can_decide` statt nur `my_capacity`, weil in der Rollenkontrolle
-  eigene Positionen gesperrt sind und die Vertretung nur ihre bearbeitet.
+  eigene Positionen gesperrt sind (Prüferrolle und Vertretung bearbeiten sonst alles, 3.6).
 - Die Prozesskontrolle nennt `CHANGE` jetzt „Abteilungswechsel“ wie `SofaContract.PROCESS_TYPE_LABELS`.
 
 **Was die Integration für den Echtbetrieb braucht (SOFA-BFF):**
 
 - Proxy `/api/controls/*` → `/sofa/controls/*` für alle Routen aus `app/routes/controls_mock.py`:
-  - Lesen: `runs`, `runs/{id}`, `runs/{id}/items`, `items/{item}/tasks/{task}/logs` (neu).
-  - Schreiben: `decision` (PUT, DELETE), `decisions/bulk` (neu), `decisions/bulk-confirm` (9.4), `flag` (PUT, DELETE), `assist`,
-    `task-reminder` (mit `task_id`), `person-mail` (mit `target`), `upload` (POST, GET), `complete`, `runs` (POST,
+  - Lesen: `runs`, `runs/{id}`, `runs/{id}/items`, `items/{item}/tasks/{task}/logs` (neu), `config`, `config/logs`.
+  - Konfiguration: `config` (PUT).
+  - Schreiben: `decision` (PUT, DELETE), `decisions/bulk` (neu, auch Bestätigen, K6), `flag` (PUT, DELETE), `assist`,
+    `task-reminder` (mit `task_id`), `upload` (POST, GET), `complete`, `runs` (POST,
     manueller Auslöser).
 - Nur im Mock:
   - `runs/{id}/sample` (Beispielliste).
@@ -779,16 +776,16 @@ was je Runde neu ist. Die SD-API-Session arbeitet diese Datei in ihren Plan ein 
 
 ## Mock
 
-- Aufruf nur auf `sofa-dev`: `/controls?mock=akademie|fuehrung|admin`. Die Persona lässt sich in der
+- Aufruf nur auf `sofa-dev`: `/iks?mock=akademie|fuehrung|admin`. Die Persona lässt sich in der
   Werkzeugleiste wechseln.
-  - `akademie`: Akademieleitung mit 16 Skill-Läufen. Die selbst geplante Schulung wartet auf die Vertretung.
+  - `akademie`: Akademieleitung mit 16 Skill-Läufen. Die selbst geplante Schulung entscheidet eine andere Führungskraft (Vertretung).
     Dazu kommt ein überfälliger Lauf aus dem Vorquartal.
   - `fuehrung`: Verwaltungsleitung. Homeoffice gegenseitig, eigene Leitungsrolle gesperrt, Prozesskontrolle,
     Vertretung beim Skill-Lauf.
   - `admin`: IT mit `SOFA-PAGE-CTRL` und `SOFA-FN-CTRL-ADMIN`. Prüfer zweier Systeme (eines wartet auf die
     Liste), sieht alle Läufe inklusive der Betriebsrats-Läufe ohne Prüfer.
 - Kontrollfenster: „Kontrolle öffnen“ bzw. „Nachweis öffnen“ im Panel einer Systemkontrolle, oder direkt
-  `/controls/<run_id>?mock=admin`. Szenarien der Persona `admin`:
+  `/iks/<run_id>?mock=admin`. Szenarien der Persona `admin`:
   - Mail & Office im aktuellen Quartal: alle Abweichungsklassen, Namenshinweise, eigenes Konto, 4 von 10
     entschieden, eine Mitwirkungsanfrage, ein Kennungspaar zum Zuordnen.
   - Verzeichnisdienst im aktuellen Quartal: wartet auf die Liste. Die Upload-Karte bietet im Mock eine gültige
@@ -797,12 +794,12 @@ was je Runde neu ist. Die SD-API-Session arbeitet diese Datei in ihren Plan ein 
   - Telefonie und Planung: Einsicht (andere Prüferrolle).
 - Kontrollfenster der Rollenkontrolle: „Kontrolle öffnen“ im Panel einer Rollenkachel.
   - `akademie`, Skill Beschwerde im aktuellen Quartal: 37 Zuweisungen (6 neu, 2 entzogen), 12 Prozesse, alle vier
-    Befundklassen, eine selbst geplante Schulung (wartet auf die Vertretung, Mitwirkung angefragt), ein abgebrochener
+    Befundklassen, eine selbst geplante Schulung (entscheidet die Vertretung, Mitwirkung angefragt), ein abgebrochener
     Rollenentzug mit Rücknahme, ein laufender und ein überfälliger Entzug (heute erledigt), Paketänderungen mit Umsetzung bei den
-    Bestandsinhabern (U31a: 3 × „Paketänderung nicht umgesetzt“, Nachzug läuft, übersprungen). 14
+    Bestandsinhabern (U31a: 3 × „Paketänderung nicht umgesetzt“, einmal übersprungen). 14
     Positionen schon bestätigt bzw. bewertet. Die übrigen 15 Skill-Läufe folgen einem allgemeinen Muster, einige
     sind abgeschlossen (Lesefassung).
-  - `fuehrung`: Skill Beschwerde als Vertretung (eine Position), Homeoffice (gegenseitig: Petra vergeben von Martin,
+  - `fuehrung`: Skill Beschwerde als Vertretung (alle Positionen bearbeitbar), Homeoffice (gegenseitig: Petra vergeben von Martin,
     entscheidet Sabine; Martin von Petra bestätigt; abgelaufen, neu, zum Ablauf entzogen), Verwaltungsleitung
     (Hauptrolle mit Vererbung über drei Ebenen und Änderung an Backoffice, eigene Zuweisung gesperrt).
 - Kontrollfenster der Prozesskontrolle: „Kontrolle öffnen“ im Panel der Kachel „Entzüge“ (Persona `fuehrung`, als
@@ -827,7 +824,7 @@ was je Runde neu ist. Die SD-API-Session arbeitet diese Datei in ihren Plan ein 
 - Die Seite spricht `/api/controls-mock/*`. Für den Echtbetrieb ändert sich nur das Präfix (`/api/controls/*` als
   Proxy auf `/sofa/controls/*`).
 - Der manuelle Auslöser wirkt prozesslokal.
-- Ohne `?mock=` leitet `/controls` auf das Dashboard um, bis die SD-API liefert. Den Menüpunkt gibt es bis dahin
+- Ohne `?mock=` leitet `/iks` auf das Dashboard um, bis die SD-API liefert. Den Menüpunkt gibt es bis dahin
   nur auf der Mock-Seite.
 
 ## Ablösung des Provisoriums (SOFA)

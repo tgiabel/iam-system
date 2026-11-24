@@ -64,14 +64,12 @@
                 if (!item.finding_code && !item.flag) return `<span class="crl-confirmed">${esc(label)}</span>`;
                 return `<span class="ctr-finding">${esc(M.classOf(row).label)}</span><small class="ctr-sub">${esc(label)}</small>`;
             }
-            const pending = M.rolloutPending(row).find(entry => entry.state !== "MISSING");
-            const hint = pending ? `<small class="ctr-sub crl-rollout-hint">Paket: ${esc(M.ROLLOUT_LABELS[pending.state])}</small>` : "";
+            const skipped = M.driftOf(row).some(entry => entry.state === "SKIPPED");
+            const hint = skipped ? `<small class="ctr-sub crl-drift-hint">Paket: übersprungen</small>` : "";
             if (state_ === "open") return `<span class="ctr-finding">${esc(M.classOf(row).label)}</span>${hint}`;
             if (state_ === "blocked") {
-                const who = item.alt_reviewer_role ? item.alt_reviewer_role.name
-                    : M.deciders(row, kit.verdictRun()).map(person => shortName(person.name)).join(", ") || "andere Prüfer";
-                return `<span class="crl-blocked">${item.alt_reviewer_role ? "Wartet auf Vertretung" : "Eigene Position"}</span>`
-                    + `<small class="ctr-sub">${esc(who)}</small>`;
+                const who = M.deciders(row, kit.verdictRun()).map(person => shortName(person.name)).join(", ") || "niemand";
+                return `<span class="crl-blocked">Eigene Position</span><small class="ctr-sub">${esc(who)}</small>`;
             }
             if (state_ === "info") return `<span class="ctr-sub">Entzug läuft</span>`;
             if (state_ === "removed") return `<span class="ctr-sub">entzogen</span>`;
@@ -223,20 +221,23 @@
                 return `<li class="${added ? "is-added" : "is-removed"}"><span class="crl-sign ctr-sign is-${added ? "added" : "removed"}">${added ? "+" : "−"}</span>`
                     + `<div><strong>${esc(change.resource.name)}</strong> <span class="ctr-sub-inline">${esc(change.resource.system)} · ${esc(M.RESOURCE_TYPES[change.resource.type] || change.resource.type)}</span>`
                     + `<small class="ctr-sub">${esc(C.formatDateTime(change.at))} · ${esc(change.by?.name || "")}${where}</small>`
-                    + `${rolloutSummary(change)}</div></li>`;
+                    + `</div></li>`;
             }).join("")}</ol>`;
         }
 
-        // Bilanz der Paket-Neubewertung je Änderung: Wer die Rolle schon vorher hatte, braucht die Änderung auch.
-        function rolloutSummary(change) {
-            const re = change.reevaluation;
-            if (!re) return `<p class="crl-rollout is-missing">Keine Neubewertung</p>`;
-            const parts = [[re.done, "umgesetzt", ""], [re.open, "Nachzug läuft", "is-open"], [re.skipped, "übersprungen", "is-open"],
-                [re.missing, "fehlt", "is-missing"]].filter(([count]) => count)
-                .map(([count, label, cls]) => `<span class="${cls}">${count} ${label}</span>`).join(" · ");
-            const pending = (re.open || 0) + (re.skipped || 0) + (re.missing || 0);
-            const show = pending ? ` <button type="button" class="ui-link-btn" data-rollout>Betroffene zeigen</button>` : "";
-            return `<p class="crl-rollout">Neubewertung ${esc(german(re.at))}: ${parts || "keine Bestandsinhaber"}${show}</p>`;
+        // Paket bei den Inhabern (Drift beim Einfrieren, 3.1): je Ressource, bei wie vielen sie fehlt bzw. noch da ist
+        // und wie viele übersprungen wurden, weil die Ressource in einem offenen Prozess hängt.
+        function driftHtml(payload) {
+            const lines = payload.drift_summary || [];
+            if (!lines.length) return `<p class="ctr-origin-empty">Bei allen Inhabern vollständig</p>`;
+            return `<ol class="crl-changes">${lines.map(line => {
+                const grant = line.action === "GRANT";
+                const parts = [[line.missing, grant ? "fehlt" : "noch vorhanden", "is-missing"], [line.skipped, "übersprungen", "is-skipped"]]
+                    .filter(([count]) => count).map(([count, label, cls]) => `<span class="${cls}">${count} ${label}</span>`).join(" · ");
+                return `<li class="${grant ? "is-added" : "is-removed"}"><span class="crl-sign ctr-sign is-${grant ? "added" : "removed"}">${grant ? "+" : "−"}</span>`
+                    + `<div><strong>${esc(line.resource.name)}</strong> <span class="ctr-sub-inline">${esc(line.resource.system)}</span>`
+                    + `<p class="crl-drift">${parts}</p></div></li>`;
+            }).join("")}</ol><button type="button" class="ui-link-btn crl-drift-show" data-drift>Betroffene zeigen</button>`;
         }
 
         function packageHtml(payload) {
@@ -292,6 +293,7 @@
                 + (parents ? `<p class="ctr-sub">erbt von ${esc(parents)}</p>` : "")
                 + `</div><button type="button" class="ui-icon-button" data-rail aria-label="Rolleninhalt schließen">&times;</button></header>`
                 + `<div class="crl-rail-scroll"><h4 class="ctr-origin-head is-sofa">${HISTORY}Änderungen im Zeitraum</h4>${changesHtml(payload)}`
+                + `<h4 class="ctr-origin-head is-sofa">${WARN}Paket bei den Inhabern</h4>${driftHtml(payload)}`
                 + `<h4 class="ctr-origin-head is-sofa">${DOC}Paket · ${(payload.package || []).length} Ressourcen</h4>${packageHtml(payload)}</div>`
                 + `<footer class="crl-rail-foot">${contentFoot(row)}</footer></section>`;
             return tab + body;
@@ -368,10 +370,9 @@
                 ["Person", esc([person.pnr, person.primary_role, person.team].filter(Boolean).join(" · "))],
                 ["Austritt", person.exit_date ? esc(german(person.exit_date)) : ""],
                 ["Korrektur", isPrimaryRole() ? esc(M.PRIMARY_HINT) : ""],
-                ["Paket", M.rolloutOf(row).map(entry => {
-                    const task = entry.task ? ` <span class="ui-table-mono">#${entry.task.id}</span>${entry.task.status === "CANCELLED" ? " storniert" : ""}` : "";
-                    const cls = entry.state === "MISSING" ? "is-missing" : ["OPEN", "SKIPPED"].includes(entry.state) ? "is-open" : "";
-                    return `<span class="crl-rollout-line ${cls}">${esc(M.rolloutText(entry))}${task}</span>`;
+                ["Paket", M.driftOf(row).map(entry => {
+                    const task = entry.task ? ` <span class="ui-table-mono">#${entry.task.id}</span>` : "";
+                    return `<span class="crl-drift-line is-${entry.state === "MISSING" ? "missing" : "skipped"}">${esc(M.driftText(entry))}${task}</span>`;
                 }).join("")],
             ]);
             const right = `<h4 class="ctr-origin-head is-sofa">${HISTORY}Verlauf im Zeitraum</h4><ol class="ctr-timeline">${processEvents(row)}</ol>`;
@@ -447,8 +448,9 @@
         }
 
         async function confirmItems(ids, label) {
-            const { ok, data } = await kit.send(kit.runUrl("/decisions/bulk-confirm"), {
-                method: "POST", headers: kit.JSON_HEADERS, body: JSON.stringify({ item_ids: ids }),
+            // Bestätigen ist gemeinsames Bewerten mit CONFIRMED (SD-API K6); alle gewählten sind ohne Befund.
+            const { ok, data } = await kit.send(kit.runUrl("/decisions/bulk"), {
+                method: "POST", headers: kit.JSON_HEADERS, body: JSON.stringify({ item_ids: ids, decision: "CONFIRMED" }),
             });
             if (!ok) {
                 kit.showFlash(kit.apiErrorMessage(data, "Bestätigen nicht möglich."), "failure");
@@ -505,7 +507,7 @@
                 renderRail();
                 return true;
             }
-            if (event.target.closest("[data-rollout]")) {
+            if (event.target.closest("[data-drift]")) {
                 view.railOpen = false;
                 state.view.quick = "package";
                 kit.renderMeta();
@@ -544,11 +546,6 @@
             layoutLane();
         }
 
-        // Vertretung: gleich auf die eigenen Positionen filtern.
-        function afterLoad() {
-            if (state.run?.my_capacity === "ALT_REVIEWER") state.view.quick = "alt";
-        }
-
         return {
             span: SPAN,
             searchPlaceholder: "Person, PNR, Team, Prozess",
@@ -556,14 +553,14 @@
             facts(run) {
                 const ev = run.evidence || {};
                 const role = ev.role || {};
-                const alt = run.alt_reviewer_role;
+                const deputy = run.deputy_role;
                 return [
                     ["Zeitraum", esc(kit.periodText(run))],
                     ["Rolle", esc([role.type_label, (role.parents || []).length ? `erbt von ${role.parents.map(parent => parent.name).join(" → ")}` : ""].filter(Boolean).join(" · "))],
                     ["Zuweisungen", esc([`${ev.assignments ?? "–"} aktuell`, ev.added ? `${ev.added} neu` : "", ev.removed ? `${ev.removed} entzogen` : ""].filter(Boolean).join(" · "))],
                     ["Paket", esc(`${ev.package ?? "–"} Ressourcen · ${ev.changes ?? 0} Änderungen`)],
                     ["Prozesse", esc(String(ev.processes ?? 0))],
-                    ["Vertretung", alt ? esc(`${alt.name}: ${(alt.holders || []).map(person => person.name).join(", ")}${alt.open ? ` · ${alt.open} offen` : ""}`) : ""],
+                    ["Vertretung", deputy ? esc(`${deputy.name}: ${(deputy.holders || []).map(person => person.name).join(", ") || "keine Inhaber"}`) : "–"],
                     ["Stand", esc(C.formatDateTime(ev.frozen_at))],
                 ];
             },
@@ -576,7 +573,6 @@
                 return { head: head(rows), body: `<div class="crl-layout">${table(rows)}${lane()}</div>`, print: printContent() };
             },
             afterRender,
-            afterLoad,
             mark,
             rowClass,
             details,

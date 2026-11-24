@@ -9,6 +9,8 @@ from fastapi.responses import HTMLResponse, RedirectResponse  # type: ignore
 
 from app.api_client import api_client
 from app.authz import (
+    build_authorization_context,
+    get_current_user_dep,
     require_admin_access,
     require_login,
     require_permission,
@@ -241,24 +243,46 @@ async def role_details(request: Request, role_id: str, authz=Depends(require_per
     )
 
 
-@router.get("/controls", response_class=HTMLResponse)
-def controls(request: Request, mock: str | None = None, authz=Depends(require_login)):
-    # Bis die SD-API das Kontrollsystem liefert, gibt es die Seite nur als Mock (Entwicklungsinstanz).
+@router.get("/iks", response_class=HTMLResponse)
+async def controls(request: Request, mock: str | None = None):
+    # Kontrollübersicht des neuen Kontrollsystems (Zielbild /iks). Bis die SD-API liefert, gibt es sie nur als Mock
+    # (Entwicklungsinstanz); ohne ?mock= führt /iks wie bisher ohne Anmeldeprüfung zum IKS-Werkzeug, bis es
+    # abgelöst ist. Erst die Mock-Seite verlangt die Anmeldung.
     scenario = control_system_mock.mock_scenario(mock)
     if not scenario:
-        return RedirectResponse(url="/", status_code=307)
+        return RedirectResponse(url="/reports/iks", status_code=307)
+    authz = await build_authorization_context(await get_current_user_dep(request))
     page = control_system_mock.page_context(scenario)
     return templates.TemplateResponse(
         "controls.html",
         _build_template_context(
             request, user=authz.raw_user, authz=authz,
             controls_page=json.dumps(page, ensure_ascii=False).replace("</", "<\\/"),
-            controls_nav={"href": f"/controls?mock={scenario}", "count": control_system_mock.action_count(scenario)},
+            controls_nav={"href": f"/iks?mock={scenario}", "count": control_system_mock.action_count(scenario)},
         ),
     )
 
 
-@router.get("/controls/{run_id}", response_class=HTMLResponse)
+@router.get("/iks/config", response_class=HTMLResponse)
+def control_config(request: Request, mock: str | None = None, authz=Depends(require_login)):
+    # IKS-Konfiguration als Matrix (finales Konzept 3.7, 5); bis zur SD-API nur als Mock.
+    scenario = control_system_mock.mock_scenario(mock)
+    if not scenario:
+        return RedirectResponse(url="/", status_code=307)
+    page = control_system_mock.page_context(scenario)
+    if not page["can_view_all"]:
+        return RedirectResponse(url=f"/iks?mock={scenario}", status_code=307)
+    return templates.TemplateResponse(
+        "control_config.html",
+        _build_template_context(
+            request, user=authz.raw_user, authz=authz,
+            control_config=json.dumps(page, ensure_ascii=False).replace("</", "<\\/"),
+            controls_nav={"href": f"/iks?mock={scenario}", "count": control_system_mock.action_count(scenario)},
+        ),
+    )
+
+
+@router.get("/iks/{run_id}", response_class=HTMLResponse)
 def control_run(request: Request, run_id: int, mock: str | None = None, authz=Depends(require_login)):
     # Kontrollfenster eines Laufs (eigener Tab, auch Nachweis); bis zur SD-API nur als Mock.
     scenario = control_system_mock.mock_scenario(mock)
@@ -272,14 +296,9 @@ def control_run(request: Request, run_id: int, mock: str | None = None, authz=De
         _build_template_context(
             request, user=authz.raw_user, authz=authz,
             control_run=json.dumps(page, ensure_ascii=False).replace("</", "<\\/"),
-            controls_nav={"href": f"/controls?mock={scenario}", "count": control_system_mock.action_count(scenario)},
+            controls_nav={"href": f"/iks?mock={scenario}", "count": control_system_mock.action_count(scenario)},
         ),
     )
-
-
-@router.get("/iks")
-async def iks(request: Request):
-    return RedirectResponse(url="/reports/iks", status_code=307)
 
 
 @router.get("/reports/iks", response_class=HTMLResponse)

@@ -109,14 +109,15 @@
         return Math.max(0, (progress.required || 0) - (progress.decided || 0));
     }
 
-    // Kann ich jetzt etwas tun? Prüfer: entscheidbare Positionen oder Upload; Vertretung: eigene Positionen.
+    // Kann ich jetzt etwas tun? Prüfer: entscheidbare Positionen oder Upload. Die Vertretung hat dieselben Rechte, wird
+    // aber erst bei Überfälligkeit einbezogen (Eskalation, finales Konzept 1.7).
     function needsMe(item) {
         if (isPlanned(item) || item.status === "COMPLETED") return false;
         const progress = item.progress || {};
-        if (item.my_capacity === "ALT_REVIEWER") return openFor(item) > 0;
+        if (item.my_capacity === "DEPUTY") return Boolean(item.overdue);
         if (item.my_capacity !== "REVIEWER") return false;
         if (item.status === "AWAITING_UPLOAD") return true;
-        return openFor(item) - (progress.self_blocked || 0) - (progress.alt_open || 0) > 0;
+        return openFor(item) - (progress.self_blocked || 0) - (progress.no_decider || 0) > 0;
     }
 
     // Statusbadge (ui-status-badge) für Kachel, Panel und Kontrollfenster; icon: check, alert oder leer.
@@ -150,14 +151,11 @@
         if (isPlanned(item)) return [];
         const progress = item.progress || {};
         const result = [];
-        if (item.config_gap) result.push({ label: "Keine Prüfer", tone: "error" });
+        if (item.config_gap?.code === "control_role_without_holders") result.push({ label: "Keine Prüfer", tone: "error" });
         if (item.status === "AWAITING_UPLOAD") result.push({ label: "Wartet auf Liste", tone: "primary" });
         if (item.status === "COMPLETED") return result;
-        if (item.my_capacity === "ALT_REVIEWER" && openFor(item)) {
-            result.push({ label: `Mitwirkung · ${openFor(item)}`, tone: "accent" });
-        }
+        if (progress.no_decider) result.push({ label: `${progress.no_decider} ohne Entscheider`, tone: "error" });
         if (progress.self_blocked) result.push({ label: `${progress.self_blocked} eigene gesperrt`, tone: "neutral" });
-        if (progress.alt_open) result.push({ label: `Wartet auf Vertretung · ${progress.alt_open}`, tone: "purple" });
         if (progress.findings_open) result.push({ label: plural(progress.findings_open, "Befund offen", "Befunde offen"), tone: "warning" });
         return result;
     }
@@ -338,7 +336,7 @@
         switch (blocker.code) {
         case "awaiting_upload": return "Benutzerliste fehlt";
         case "items_open": return plural(count, "Pflichtposition offen", "Pflichtpositionen offen");
-        case "alt_open": return `davon ${count} bei der Vertretung`;
+        case "no_decider": return plural(count, "Position ohne Entscheider", "Positionen ohne Entscheider");
         case "deviation_incomplete": return plural(count, "Abweichung ohne Maßnahme", "Abweichungen ohne Maßnahme");
         default: return blocker.code;
         }

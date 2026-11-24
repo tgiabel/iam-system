@@ -17,7 +17,7 @@ const run = (id, extra = {}) => ({
     created_at: "2026-10-01T00:05:12+02:00",
     due_at: "2026-12-02T00:05:12+01:00",
     overdue: false,
-    progress: { required: 10, decided: 0, findings_open: 0, self_blocked: 0, findings: 0, deviations: 0, alt_open: 0 },
+    progress: { required: 10, decided: 0, findings_open: 0, self_blocked: 0, findings: 0, deviations: 0, no_decider: 0 },
     contributors: [],
     ...extra,
 });
@@ -55,13 +55,15 @@ assert.equal(model.dueInfo(run(1, { status: "COMPLETED", board_stage: "done" }),
 // ---------- Mitwirkung und Hinweise ----------
 assert.equal(model.needsMe(run(1)), true);
 assert.equal(model.needsMe(run(1, { my_capacity: null })), false, "nur Einsicht");
-const onlyOwn = run(2, { progress: { required: 2, decided: 0, self_blocked: 1, alt_open: 1 } });
-assert.equal(model.needsMe(onlyOwn), false, "nur eigene und Vertretungspositionen offen");
-assert.equal(model.needsMe(run(3, { my_capacity: "ALT_REVIEWER", progress: { required: 1, decided: 0 } })), true);
+const onlyOwn = run(2, { progress: { required: 2, decided: 0, self_blocked: 1, no_decider: 1 } });
+assert.equal(model.needsMe(onlyOwn), false, "nur eigene und Positionen ohne Entscheider offen");
+// Vertretung (3.6): gleiche Rechte, im Zähler aber nur bei Überfälligkeit (Eskalation, 1.7).
+assert.equal(model.needsMe(run(3, { my_capacity: "DEPUTY" })), false);
+assert.equal(model.needsMe(run(3, { my_capacity: "DEPUTY", overdue: true })), true);
 assert.equal(model.needsMe(run(4, { control_type: "SYSTEM", status: "AWAITING_UPLOAD", progress: { required: 0, decided: 0 } })), true);
-assert.deepEqual(model.flags(onlyOwn).map(flag => flag.label), ["1 eigene gesperrt", "Wartet auf Vertretung · 1"]);
-assert.deepEqual(model.flags(run(5, { my_capacity: "ALT_REVIEWER", progress: { required: 1, decided: 0 } })).map(f => f.label),
-    ["Mitwirkung · 1"]);
+assert.deepEqual(model.flags(onlyOwn).map(flag => flag.label), ["1 ohne Entscheider", "1 eigene gesperrt"]);
+assert.deepEqual(model.flags(run(5, { my_capacity: "DEPUTY", config_gap: { code: "deputy_missing" } })).map(f => f.label), [],
+    "fehlende Vertretung ist nur ein Hinweis im Panel");
 assert.deepEqual(model.flags(run(6, { config_gap: { code: "control_role_without_holders" } })).map(f => f.label), ["Keine Prüfer"]);
 
 // ---------- Namen und Ergebnis ----------
@@ -71,6 +73,7 @@ assert.deepEqual(model.resultParts(run(7, { progress: { findings: 3, deviations:
     [{ count: 3, label: "Befunde" }, { count: 1, label: "Abweichung" }]);
 assert.deepEqual(model.resultParts(run(7, { progress: { findings: 0 } })), [], "ohne Befund");
 assert.equal(model.blockerText({ code: "items_open", count: 1 }), "1 Pflichtposition offen");
+assert.equal(model.blockerText({ code: "no_decider", count: 2 }), "2 Positionen ohne Entscheider");
 
 function upcomingOf(day) { return planned("X", day); }
 
@@ -183,27 +186,39 @@ assert.equal(candidates[0].suggested, true);
 assert.equal(candidates[1].suggested, false);
 assert.deepEqual(R.matchCandidates(rows[5], rows), [], "nur bei nur-Liste/nur-SOFA");
 
-// Bewertung: nur passende Optionen; „Kein Missstand“ nur bei harmlosem Grund, sonst ist eine Maßnahme Pflicht.
-const ids = row => R.optionsFor(row, rows).map(option => option.id);
+// Bewertung: Optionen aus dem Katalog des Servers (3.2); „Kein Missstand“ nur, wo der Katalog es erlaubt.
+const cat = (codes, confirm = false) => ({ actions: [...codes.map(code => (typeof code === "string" ? { code, status: null } : code)),
+    { code: "OTHER", status: null }], confirm });
+const sysRun = { catalog: {
+    NOT_IN_SOFA: cat(["GRANT_IN_SOFA", "DELETE_IN_SYSTEM"], true),
+    MISSING_IN_SYSTEM: cat(["REVOKE_IN_SOFA", "CREATE_IN_SYSTEM"]),
+    REVOKED_IN_SOFA: cat(["DELETE_IN_SYSTEM", "REGRANT_IN_SOFA"], true),
+    REVOCATION_PENDING: cat([{ code: "DELETION_DONE", status: "RESOLVED" }, { code: "DELETION_PENDING", status: "INITIATED" },
+        { code: "REVOCATION_WITHDRAWN", status: "RESOLVED" }]),
+    FLAG: cat([]),
+} };
+const ids = row => R.optionsFor(row, rows, sysRun).map(option => option.id);
 assert.deepEqual(ids(rows[2]), ["MATCH", "GRANT_IN_SOFA", "DELETE_IN_SYSTEM", "OTHER", "CONFIRM"]);
 assert.deepEqual(ids(rows[4]), ["MATCH", "REVOKE_IN_SOFA", "CREATE_IN_SYSTEM", "OTHER"], "nur in SOFA: kein Kein-Missstand");
 assert.deepEqual(ids(rows[5]), ["DELETE_IN_SYSTEM", "REGRANT_IN_SOFA", "OTHER", "CONFIRM"]);
 assert.deepEqual(ids(rows[0]), ["OTHER"], "ohne Befund nur Sonstige");
 const flaggedRow = { ...rows[0], items: [{ ...rows[0].items[0], flag: { note: "Austritt bekannt" }, decision_required: true }] };
-assert.deepEqual(R.optionsFor(flaggedRow, rows).map(option => option.label), ["Maßnahme zur Auffälligkeit"], "Auffälligkeit ohne Vorschläge");
+assert.deepEqual(R.optionsFor(flaggedRow, rows, sysRun).map(option => option.label), ["Maßnahme zur Auffälligkeit"], "Auffälligkeit ohne Vorschläge");
+assert.deepEqual(R.optionsFor(rows[2], rows, { catalog: { NOT_IN_SOFA: cat(["NEW_CODE"]) } }).map(option => [option.id, option.label]),
+    [["MATCH", "Kennung zuordnen"], ["NEW_CODE", "NEW_CODE"], ["OTHER", "Sonstige"]], "unbekannter Code erscheint als Code");
 assert.equal(R.classOf(flaggedRow).label, "Auffälligkeit");
 assert.equal(R.rowState(flaggedRow), "open");
-assert.equal(R.buildDecision({ option: "", comment: "x" }, rows[2]).error, "Maßnahme wählen");
-assert.equal(R.buildDecision({ option: "CONFIRM", comment: "" }, rows[2]).error, "Kommentar fehlt");
-assert.equal(R.buildDecision({ option: "CONFIRM", comment: "x" }, rows[4]).error, "Maßnahme wählen");
-assert.equal(R.buildDecision({ option: "CONFIRM", comment: "Scanner" }, rows[2]).payload.decision, "CONFIRMED");
-assert.equal(R.buildDecision({ option: "OTHER", comment: "x", status: "" }, rows[2]).error, "Behoben oder eingeleitet wählen");
-assert.equal(R.buildDecision({ option: "MATCH", comment: "x" }, rows[2]).error, "Gegenstück wählen");
-assert.equal(R.selectOption({ option: "" }, "DELETE_IN_SYSTEM").status, "INITIATED");
-assert.equal(R.selectOption({ option: "", side: "SOFA" }, "MATCH").status, "RESOLVED");
-const matched = R.buildDecision({ option: "MATCH", side: "SOFA", comment: "Namenswechsel", status: "RESOLVED", matchId: 4, ref: "" }, rows[2]);
+assert.equal(R.buildDecision({ option: "", comment: "x" }, rows[2], sysRun).error, "Maßnahme wählen");
+assert.equal(R.buildDecision({ option: "CONFIRM", comment: "" }, rows[2], sysRun).error, "Kommentar fehlt");
+assert.equal(R.buildDecision({ option: "CONFIRM", comment: "x" }, rows[4], sysRun).error, "Maßnahme wählen");
+assert.equal(R.buildDecision({ option: "CONFIRM", comment: "Scanner" }, rows[2], sysRun).payload.decision, "CONFIRMED");
+assert.equal(R.buildDecision({ option: "OTHER", comment: "x", status: "" }, rows[2], sysRun).error, "Behoben oder eingeleitet wählen");
+assert.equal(R.buildDecision({ option: "MATCH", comment: "x" }, rows[2], sysRun).error, "Gegenstück wählen");
+assert.equal(R.selectOption({ option: "" }, "DELETE_IN_SYSTEM", rows[2], sysRun).status, "INITIATED");
+assert.equal(R.selectOption({ option: "", side: "SOFA" }, "MATCH", rows[2], sysRun).status, "RESOLVED");
+const matched = R.buildDecision({ option: "MATCH", side: "SOFA", comment: "Namenswechsel", status: "RESOLVED", matchId: 4, ref: "" }, rows[2], sysRun);
 assert.deepEqual(matched.payload, { decision: "DEVIATION", remedy_action: "IDENT_SOFA", remedy_status: "RESOLVED", remedy_ref: null, comment: "Namenswechsel", match_item_id: 4 });
-assert.equal(R.buildDecision({ option: "MATCH", side: "SYSTEM", comment: "x", status: "INITIATED", matchId: 4 }, rows[2]).payload.remedy_action, "IDENT_SYSTEM");
+assert.equal(R.buildDecision({ option: "MATCH", side: "SYSTEM", comment: "x", status: "INITIATED", matchId: 4 }, rows[2], sysRun).payload.remedy_action, "IDENT_SYSTEM");
 
 // Nach dem Speichern: zugeordnete Positionen sind eine Zeile mit beiden Hälften.
 const decision = { value: "DEVIATION", remedy_action: "IDENT_SOFA", remedy_status: "RESOLVED", comment: "x", by: { name: "Kai Seidel" } };
@@ -219,7 +234,7 @@ assert.equal(R.decisionLabel(items[2].decision), "Zugeordnet · behoben");
 assert.deepEqual(R.formFrom(pair), { option: "MATCH", status: "RESOLVED", ref: "", comment: "x", matchId: 4, side: "SOFA" });
 assert.equal(R.outcomeOf(items[2].decision).id, "resolved");
 assert.equal(R.initials("Kai Seidel"), "KS");
-assert.deepEqual(R.summary(rows), { required: 5, decided: 2, deviations: 2, initiated: 0, decisions: 2 });
+assert.deepEqual(R.summary(rows), { required: 4, decided: 1, deviations: 1, initiated: 0, decisions: 1 }, "ein Paar ist eine Position (3.3)");
 
 // Fortschritt über alle Positionen: offen ist der Rest; ein Filter hebt seine Positionen in den Segmenten hervor.
 const bar = R.progress(rows, { quick: null, search: "" });
@@ -234,15 +249,15 @@ assert.equal(R.progress(rows, { quick: "open", search: "" }).parts.find(part => 
 // Entzug angefragt: Löschung erledigt / noch offen / Entzug zurückgenommen, Stand fest.
 const pendingRow = R.buildRows([account(20, "REVOCATION_PENDING", listed(9, "jonas.richter", "Jonas", "Richter"), sofa("jonas.richter", "Jonas", "Richter", "REVOCATION_REQUESTED"))])[0];
 assert.deepEqual(ids(pendingRow), ["DELETION_DONE", "DELETION_PENDING", "REVOCATION_WITHDRAWN", "OTHER"]);
-assert.equal(R.statusFixed("DELETION_DONE"), true);
-assert.equal(R.statusFixed("OTHER"), false);
-assert.equal(R.selectOption({ option: "" }, "DELETION_DONE").status, "RESOLVED");
+assert.equal(R.statusFixed("DELETION_DONE", pendingRow, sysRun), true, "fester Status kommt aus dem Katalog");
+assert.equal(R.statusFixed("OTHER", pendingRow, sysRun), false);
+assert.equal(R.selectOption({ option: "" }, "DELETION_DONE", pendingRow, sysRun).status, "RESOLVED");
 
-// Kontakt: Mitwirkung, Person (aktiv, nicht ich), Bearbeiter bzw. Backlog einer offenen Aufgabe.
+// Kontakt: Mitwirkung (Prüferrolle und Vertretung), Bearbeiter bzw. Backlog einer offenen Aufgabe; keine Person (K4).
 const withTask = { ...pendingRow, sofa: { ...pendingRow.sofa, task: { id: 6120, status: "IN_PROGRESS", assignee: { name: "Lars Kühn" }, backlog: { name: "Office-Team" } } } };
 assert.deepEqual(R.contacts(withTask, [{ id: 2, name: "Tobias Wendt" }, { id: 3, name: "Sabine Roth" }], 9).map(entry => entry.label),
-    ["Mitwirkung: Tobias Wendt", "Mitwirkung: Sabine Roth", "Jonas Richter anschreiben", "Lars Kühn erinnern · Aufgabe #6120"]);
-assert.deepEqual(R.contacts(withTask, [], 1).map(entry => entry.id), ["task:6120"], "eigenes Konto: keine Mail an sich selbst");
+    ["Mitwirkung: Tobias Wendt", "Mitwirkung: Sabine Roth", "Lars Kühn erinnern · Aufgabe #6120"]);
+assert.deepEqual(R.contacts(withTask, []).map(entry => entry.id), ["task:6120"]);
 
 // Nachrichten: fester Block, Betreff und Link je Art; Mitwirkung zur Position oder zur ganzen Kontrolle.
 const msgRun = { title: "Systemkontrolle · Mail & Office", display_id: "KTR-2026-004116", subject: { name: "Mail & Office" } };
@@ -254,7 +269,6 @@ assert.equal(forItem.link, links.item);
 assert.equal(forRun.link, links.run);
 assert.equal(forRun.subject, "Mitwirkung: Systemkontrolle · Mail & Office");
 assert.equal(forItem.block.includes("greta"), false, "Mitwirkung ohne Daten der Position");
-assert.equal(R.compose("person", { run: msgRun, me, identifier: "jonas.richter" }).subject, "Rückfrage zu deinem Zugang: Mail & Office");
 
 // Aufgaben: Link nur bei sichtbarem Backlog, sonst Erinnerung an Bearbeiter bzw. Backlog.
 const task = (extra = {}) => ({ id: 6120, label: "Zugang entziehen", status: "OPEN", backlog: { identifier: "OFFICE", name: "Office-Team" }, assignee: null, due: "2026-09-27", ...extra });
@@ -319,27 +333,30 @@ const retro = P.buildRows([pitem(5, "LATE", [ptask({ late_days: 4 })], {})])[0];
 retro.process.started_at = "2026-08-19T09:00:00+02:00";
 assert.equal(P.retroactive(retro), true);
 assert.equal(P.checks(retro).find(check => check.id === "started").ok, null, "Hinweis, kein eigener Befund");
-assert.equal(P.optionsFor(retro).find(option => option.suggested).id, "LATE_NOTICE");
-assert.equal(P.optionsFor(prows[1]).find(option => option.suggested).id, "LATE_EXECUTION");
-assert.deepEqual(P.optionsFor(prows[3]).map(option => [option.id, Boolean(option.suggested)]),
+const procRun = { catalog: {
+    LATE: cat(["LATE_NOTICE", "LATE_EXECUTION"], true),
+    OPEN_OVERDUE: cat([{ code: "DONE_SINCE", status: "RESOLVED" }, { code: "STILL_OPEN", status: "INITIATED" }, { code: "REVOCATION_WITHDRAWN", status: "RESOLVED" }]),
+} };
+assert.equal(P.optionsFor(retro, [], procRun).find(option => option.suggested).id, "LATE_NOTICE");
+assert.equal(P.optionsFor(prows[1], [], procRun).find(option => option.suggested).id, "LATE_EXECUTION");
+assert.deepEqual(P.optionsFor(prows[3], [], procRun).map(option => [option.id, Boolean(option.suggested)]),
     [["DONE_SINCE", true], ["STILL_OPEN", false], ["REVOCATION_WITHDRAWN", false], ["OTHER", false]], "kein „Kein Missstand“ bei offenem Entzug");
-assert.ok(P.optionsFor(prows[1]).some(option => option.confirm), "verspätet: Zugang vorher gesperrt");
+assert.ok(P.optionsFor(prows[1], [], procRun).some(option => option.confirm), "verspätet: Zugang vorher gesperrt");
 
 // Bewerten und gemeinsam bewerten: nur offene Positionen mit demselben Befund.
 assert.deepEqual(P.bulkCandidates(prows[1], prows).map(row => row.id), [3]);
 assert.deepEqual(P.bulkCandidates(prows[0], prows), [], "vorgeprüft: nichts gemeinsam bewerten");
-const pform = P.selectOption(P.formFrom(prows[3]), "DONE_SINCE");
-assert.deepEqual([pform.status, P.statusFixed("DONE_SINCE"), pform.bulk], ["RESOLVED", true, []]);
-assert.deepEqual(P.buildDecision({ ...pform, comment: "erledigt" }, prows[3]).payload,
+const pform = P.selectOption(P.formFrom(prows[3]), "DONE_SINCE", prows[3], procRun);
+assert.deepEqual([pform.status, P.statusFixed("DONE_SINCE", prows[3], procRun), pform.bulk], ["RESOLVED", true, []]);
+assert.deepEqual(P.buildDecision({ ...pform, comment: "erledigt" }, prows[3], procRun).payload,
     { decision: "DEVIATION", remedy_action: "DONE_SINCE", remedy_status: "RESOLVED", remedy_ref: null, comment: "erledigt" });
-assert.equal(P.buildDecision({ option: "CONFIRM", comment: "x" }, prows[3]).error, "Maßnahme wählen");
+assert.equal(P.buildDecision({ option: "CONFIRM", comment: "x" }, prows[3], procRun).error, "Maßnahme wählen");
 
-// Kontakt: Auslöser und offene Aufgabe; ausgetretene Person nicht.
-assert.deepEqual(P.contacts(prows[3], [], 9003).map(entry => entry.id), ["initiator"], "inzwischen erledigt: keine Erinnerung");
+// Kontakt: Mitwirkung und offene Entzugsaufgaben; Auslöser und Person anschreiben gibt es nicht (K4).
+assert.deepEqual(P.contacts(prows[3], []).map(entry => entry.id), [], "inzwischen erledigt: keine Erinnerung");
 const stillOpen = P.buildRows([pitem(6, "OPEN_OVERDUE", [ptask({ id: 61, status: "OPEN", overdue_days: 5, current: { status: "OPEN" } })])])[0];
-assert.deepEqual(P.contacts(stillOpen, [], 9006).map(entry => entry.label), ["Backlog Office-Team erinnern · Aufgabe #61"], "nicht an sich selbst");
-assert.equal(P.compose("person", { run: { display_id: "KTR-1" }, me, row: stillOpen }).block,
-    "Kai Seidel bittet um Rückmeldung zum Offboarding #3006 (Kontrolle KTR-1).");
+assert.deepEqual(P.contacts(stillOpen, [{ id: 9003, name: "Petra Lindner" }]).map(entry => entry.label),
+    ["Mitwirkung: Petra Lindner", "Backlog Office-Team erinnern · Aufgabe #61"]);
 
 // Fortschritt: vorgeprüft zählt als erledigt, Abschluss nennt die vorgeprüften.
 const pbar = P.progress(prows, {});
@@ -367,11 +384,11 @@ console.log("control_process_model timeline ok");
 // ---------- Rollenkontrolle (control_role_model.js) ----------
 const RM = require("../app/static/js/control_role_model.js");
 const ritem = (id, kind, extra = {}) => ({ item_id: id, item_key: kind === "CONTENT" ? "content" : `${kind.toLowerCase()}:${id}`, item_kind: kind,
-    finding_code: null, decision_required: kind !== "PROCESS", can_decide: true, self_affected: false, alt_reviewer_role: null,
+    finding_code: null, decision_required: kind !== "PROCESS", can_decide: true, self_affected: false,
     decision: null, assist: [], flag: null, ...extra });
 const rperson = (id, name, extra = {}) => ({ id, name, last_name: name.split(" ")[1], pnr: `P${id}`, is_active: true, primary_role: "Agent", team: "Team Nord", ...extra });
 const assignment = (id, person, extra = {}, payload = {}) => ritem(id, "ASSIGNMENT", { ...extra,
-    payload: { person, status: "ACTIVE", assigned_at: "2025-03-01T09:15:00+01:00", valid_until: null, change: null, task: null, ...payload } });
+    payload: { person, status: "ACTIVE", assigned_at: "2025-03-01T09:15:00+01:00", valid_until: null, change: null, task: null, package_drift: [], ...payload } });
 const rprocess = (id, anchorId, type, initiator, effects, extra = {}) => ritem(id, "PROCESS", { decision_required: false, payload: {
     process: { id: 3000 + id, type, label: type === "ROLLBACK" ? "Rücknahme" : "Rollenzuweisung", started_at: "2026-08-01T09:00:00+02:00", initiator, status: "COMPLETED", ...extra },
     person: null, assignment_key: `assignment:${anchorId}`, effects, event: null, tasks: { total: 1, done: 1 } } });
@@ -384,7 +401,7 @@ const ritems = [
     assignment(2, rperson(7001, "Anna Bauer")),
     assignment(3, rperson(7002, "Ben Conrad"), {}, { change: "ADDED", assigned_at: "2026-08-07T08:00:00+02:00" }),
     assignment(4, rperson(7003, "Clara Dietz", { is_active: false, exit_date: "2026-09-07" }), { finding_code: "INACTIVE_PERSON" }),
-    assignment(5, rperson(7004, "David Ebert"), { self_affected: true, can_decide: false, alt_reviewer_role: { id: 3, name: "Führungskraft" } }, { status: "REQUESTED" }),
+    assignment(5, rperson(7004, "David Ebert"), { self_affected: true, can_decide: false }, { status: "REQUESTED" }),
     assignment(6, rperson(7005, "Eva Franke"), { decision_required: false }, { status: "REVOKED", change: "REMOVED", revoked_at: "2026-08-20T15:20:00+02:00" }),
     assignment(7, rperson(7006, "Finn Göbel"), { decision_required: true, finding_code: "REVOCATION_OVERDUE" },
         { status: "REVOCATION_REQUESTED", revocation_due: "2026-09-22", task: { id: 61, status: "OPEN", backlog: { name: "Office-Team" }, current: { status: "DONE", completed_at: "2026-10-03" } } }),
@@ -410,20 +427,30 @@ assert.equal(RM.effectOf(ritems.find(item => item.item_id === 22)).text, "Entzug
 
 // Filter und Zähler ohne den Rolleninhalt; „Offen“ nur, was ich entscheiden kann.
 const rcounts = RM.quickCounts(rrows, { search: "" });
-assert.deepEqual([rcounts.open, rcounts.findings, rcounts.added, rcounts.removed, rcounts.alt], [4, 2, 1, 1, 1]);
+assert.deepEqual([rcounts.open, rcounts.findings, rcounts.added, rcounts.removed, rcounts.self], [4, 2, 1, 1, 1]);
+assert.equal("alt" in rcounts, false, "kein Filter Vertretung mehr (3.6)");
 assert.equal(RM.filterRows(rrows, { search: "rücknahme" }).map(row => row.id).join(), "2", "Suche über Prozesse");
 assert.deepEqual(RM.sortRows(RM.filterRows(rrows, {}), { key: "finding" }).map(row => row.id), [7, 4, 3, 2, 5, 8, 6],
     "Befunde, dann neu vor alt, gesperrt, bewertet, entzogen");
 
-// Texte und Einordnung (E2 mit Namen der Vertretung).
+// Texte und Einordnung: eigene Positionen entscheiden die übrigen aus Prüferrolle und Vertretung (3.6).
 assert.equal(RM.findingText(rrow(4)), "Person ausgetreten am 07.09.2026, Rolle noch aktiv");
-const runCtx = { me: 9001, reviewer_role: { holders: [sabine] }, alt_reviewer_role: { holders: [{ id: 9002, name: "Martin Krause" }] } };
-assert.equal(RM.verdictOf(rrow(5), runCtx).text, "Eigene Position: entscheidet Führungskraft (Martin Krause)");
+const runCtx = { me: 9001, reviewer_role: { holders: [sabine] }, deputy_role: { holders: [sabine, { id: 9002, name: "Martin Krause" }] } };
+assert.equal(RM.verdictOf(rrow(5), runCtx).text, "Eigene Position: entscheiden Martin Krause");
 assert.equal(RM.statusText(rrow(6)), "entzogen 20.08.2026");
 
-// Katalog: Hauptrolle ohne Rollenentzug, Vorschlag aus dem Stand heute, „kein Missstand“ nur bei selbst vergeben.
-const skillRun = { evidence: { role: { type: "SKILL" } } };
-const primaryRun = { evidence: { role: { type: "PRIMARY" } } };
+// Katalog vom Server: Hauptrolle ohne Rollenentzug (schon aufgelöst), Vorschlag aus dem Stand heute, „kein
+// Missstand“ nur bei selbst vergeben.
+const roleCatalog = primary => ({
+    INACTIVE_PERSON: cat(primary ? ["OFFBOARDING"] : ["REVOKE_ROLE", "OFFBOARDING"]),
+    REVOCATION_OVERDUE: cat([{ code: "DONE_SINCE", status: "RESOLVED" }, { code: "STILL_OPEN", status: "INITIATED" }, { code: "REVOCATION_WITHDRAWN", status: "RESOLVED" }]),
+    SELF_INITIATED: cat(primary ? ["ROLE_CHANGE"] : ["REVOKE_ROLE"], true),
+    PACKAGE_NOT_APPLIED: cat(["REEVALUATE", { code: "APPLIED_SINCE", status: "RESOLVED" }]),
+    FLAG: cat(primary ? ["ROLE_CHANGE", "OFFBOARDING"] : ["REVOKE_ROLE"]),
+    FLAG_CONTENT: cat(["PACKAGE_CHANGE"]),
+});
+const skillRun = { evidence: { role: { type: "SKILL" } }, catalog: roleCatalog(false) };
+const primaryRun = { evidence: { role: { type: "PRIMARY" } }, catalog: roleCatalog(true) };
 assert.deepEqual(RM.optionsFor(rrow(4), rrows, skillRun).map(option => option.id), ["REVOKE_ROLE", "OFFBOARDING", "OTHER"]);
 assert.deepEqual(RM.optionsFor(rrow(4), rrows, primaryRun).map(option => option.id), ["OFFBOARDING", "OTHER"]);
 assert.equal(RM.optionsFor(rrow(7), rrows, skillRun).find(option => option.suggested).id, "DONE_SINCE");
@@ -431,11 +458,12 @@ const selfRow = RM.buildRows([assignment(9, rperson(7008, "Ida Iske"), { finding
 assert.ok(RM.optionsFor(selfRow, [], skillRun).some(option => option.confirm), "Vergabe abgestimmt");
 const flagged = RM.buildRows([ritem(1, "CONTENT", { flag: { note: "x" }, payload: {} })])[0];
 assert.deepEqual(RM.optionsFor(flagged, [], skillRun).map(option => option.id), ["PACKAGE_CHANGE", "OTHER"]);
-assert.equal(RM.buildDecision({ option: "CONFIRM", comment: "" }, selfRow).error, "Begründung fehlt");
+assert.equal(RM.buildDecision({ option: "CONFIRM", comment: "" }, selfRow, skillRun).error, "Begründung fehlt");
+assert.equal(RM.buildDecision({ option: "CONFIRM", comment: "x" }, rrow(4), skillRun).error, "Maßnahme wählen");
 assert.equal(RM.outcomeOf(rrow(8).items[0].decision, rrow(8)).label, "Bestätigt");
 
-// Kontakt: Mitwirkung, Person, offene Entzugsaufgabe nur, solange sie heute offen ist.
-assert.deepEqual(RM.contacts(rrow(7), [{ id: 9002, name: "Martin Krause" }], 9001).map(entry => entry.id), ["assist:9002", "person"]);
+// Kontakt: Mitwirkung und die offene Entzugsaufgabe, solange sie heute offen ist; keine Person (K4).
+assert.deepEqual(RM.contacts(rrow(7), [{ id: 9002, name: "Martin Krause" }]).map(entry => entry.id), ["assist:9002"]);
 
 // Fortschritt: gesperrte Positionen liegen bei anderen, nicht offen bei mir.
 const rbar = RM.progress(rrows, {});
@@ -446,18 +474,65 @@ const groups = RM.packageGroups(rrows[0].payload);
 assert.deepEqual(groups.map(group => group.system), ["Kundenportal", "Telefonie"]);
 assert.deepEqual(groups[0].resources.map(resource => [resource.name, resource.added, resource.removed]),
     [["Chat-Vorlagen", true, false], ["Altvorlagen", false, true]]);
-// Paket-Neubewertung: Stand je Zuweisung, Befund nur bei „fehlt“, Filter „Paket“ auch für Hinweise.
-const rollout = (state, extra = {}) => ({ resource: { name: "Chat-Vorlagen" }, action: "ADDED", changed_at: "2026-08-11T14:03:00+02:00", state, skip_reason: null, task: null, ...extra });
+// Paket-Drift (3.1, K1): nur „fehlt“ ist Befund, „übersprungen“ (in offenem Prozess) ein Hinweis; Filter „Paket“ für beides.
+const drift = (state, extra = {}) => ({ resource: { name: "Chat-Vorlagen" }, action: "GRANT", state,
+    skip_reason: state === "SKIPPED" ? "in_process" : null, task: state === "SKIPPED" ? { id: 65, status: "IN_PROGRESS" } : null, ...extra });
 const pkgRows = RM.buildRows([
-    assignment(30, rperson(7030, "Tara Böhm"), { finding_code: "PACKAGE_NOT_APPLIED" }, { package_rollout: [rollout("MISSING", { skip_reason: "in_process" })] }),
-    assignment(31, rperson(7031, "Lea Ebert"), {}, { package_rollout: [rollout("OPEN")] }),
-    assignment(32, rperson(7032, "Jonas Möller"), { finding_code: "PACKAGE_NOT_APPLIED" }, { package_rollout: [rollout("MISSING", { action: "REMOVED", task: { status: "CANCELLED", current: { status: "DONE" } } })] }),
-    assignment(33, rperson(7033, "Ida Iske"), {}, { package_rollout: [rollout("DONE")] }),
+    assignment(30, rperson(7030, "Tara Böhm"), { finding_code: "PACKAGE_NOT_APPLIED" }, { package_drift: [drift("MISSING")] }),
+    assignment(31, rperson(7031, "Lea Ebert"), {}, { package_drift: [drift("SKIPPED")] }),
+    assignment(32, rperson(7032, "Jonas Möller"), { finding_code: "PACKAGE_NOT_APPLIED" }, { package_drift: [drift("MISSING", { action: "REVOKE", resource: { name: "Altvorlagen" } })] }),
+    assignment(33, rperson(7033, "Ida Iske")),
 ]);
 assert.equal(RM.quickCounts(pkgRows, {}).package, 3);
-assert.equal(RM.findingText(pkgRows[0]), "Chat-Vorlagen nicht vergeben (Paketänderung 11.08.2026)");
-assert.equal(RM.rolloutText(pkgRows[0].payload.package_rollout[0]), "+ Chat-Vorlagen: nicht vergeben (in offenem Prozess)");
+assert.equal(RM.findingText(pkgRows[0]), "Chat-Vorlagen nicht vergeben");
+assert.equal(RM.findingText(pkgRows[2]), "Altvorlagen nicht entzogen");
+assert.equal(RM.driftText(pkgRows[1].payload.package_drift[0]), "+ Chat-Vorlagen: übersprungen (in offenem Prozess)");
+assert.equal(RM.driftText(pkgRows[2].payload.package_drift[0]), "− Altvorlagen: nicht entzogen");
 assert.equal(RM.suggestion(pkgRows[0]), "REEVALUATE");
-assert.equal(RM.suggestion(pkgRows[2]), "APPLIED_SINCE", "fehlende Aufgabe heute erledigt");
 assert.deepEqual(RM.bulkCandidates(pkgRows[0], pkgRows).map(row => row.id), [32]);
+assert.deepEqual(RM.optionsFor(pkgRows[0], pkgRows, skillRun).map(option => [option.id, option.fixed]),
+    [["REEVALUATE", null], ["APPLIED_SINCE", "RESOLVED"], ["OTHER", null]]);
 console.log("control_role_model ok");
+
+// ---------- IKS-Konfiguration ----------
+const CM = require("../app/static/js/control_config_model.js");
+const crole = (id, name, type, extra = {}) => ({ id, name, type, subject_key: `role:${id}`, control_interval: "QUARTERLY",
+    control_role: { id: 5, name: "Akademieleitung", holders: [{ id: 1, name: "S. Roth" }] }, deputy_role: null, gaps: [], ...extra });
+const cdata = {
+    roles: [crole(14, "Skill Beschwerde", "SKILL"), crole(15, "Skill Abo", "SKILL"), crole(1, "Mitarbeiter", "TEMPLATE", { gaps: ["control_role_without_holders"] }),
+        crole(34, "Extern", "TEMPORARY", { control_interval: "NONE", control_role: null }), crole(5, "Akademieleitung", "PRIMARY")],
+    systems: [{ id: 101, name: "Verzeichnisdienst", subject_key: "system:101", protection: "CRITICAL", gaps: [] },
+        { id: 108, name: "Intranet", subject_key: "system:108", protection: null, gaps: [], control_interval: "NONE" }],
+    process: { subject_key: "process", name: "Entzüge", gaps: [] },
+};
+// Gruppen in fester Reihenfolge, alphabetisch innerhalb.
+assert.deepEqual(CM.groupRows(CM.rowsOf(cdata, "role"), "role").map(group => [group.label, group.rows.map(row => row.name)]),
+    [["Vorlagen", ["Mitarbeiter"]], ["Hauptrollen", ["Akademieleitung"]], ["Skills", ["Skill Abo", "Skill Beschwerde"]], ["Temporäre Rollen", ["Extern"]]]);
+assert.deepEqual(CM.groupRows(CM.rowsOf(cdata, "system"), "system").map(group => group.label), ["Kritisch", "Ohne Schutzbedarf"]);
+// Filter und Suche (auch über die Prüferrolle).
+assert.deepEqual(CM.quickCounts(CM.rowsOf(cdata, "role"), { search: "" }), { gaps: 1, off: 1 });
+assert.equal(CM.filterRows(CM.rowsOf(cdata, "role"), { search: "akademielei" }).length, 4);
+assert.equal(CM.gapCount(cdata, "role"), 1);
+// Auswahlliste ohne die gewählten Rollen selbst.
+assert.ok(!CM.roleOptions(cdata, new Set(["role:5"])).some(option => option.id === 5));
+// Einträge nur mit gesetzten Feldern; Prozess ohne Turnus, Liste nur bei Systemen.
+assert.deepEqual(CM.buildEntries(new Set(["role:14", "role:15"]), { control_role_id: "5", control_interval: "", control_list_source: "x" }, "role"),
+    [{ subject_key: "role:14", control_role_id: 5 }, { subject_key: "role:15", control_role_id: 5 }]);
+assert.deepEqual(CM.buildEntries(new Set(["process"]), { control_interval: "ANNUAL" }, "process"), []);
+assert.deepEqual(CM.buildEntries(new Set(["system:101"]), { control_list_source: " IT " }, "system"), [{ subject_key: "system:101", control_list_source: "IT" }]);
+assert.equal(CM.logValue({ field: "control_role_id" }, 5, cdata), "Akademieleitung");
+assert.equal(CM.logValue({ field: "control_interval" }, "NONE", cdata), "keine");
+console.log("control_config_model ok");
+const clog = (subject, extra = {}) => ({ at: "2026-11-24T10:17:00+01:00", by: { id: 9006, name: "Kai Seidel" }, subject, field: "control_interval", old_value: "QUARTERLY", new_value: "SEMIANNUAL", ...extra });
+assert.deepEqual(CM.groupLogs([clog("Skill A"), clog("Skill B"), clog("Skill C", { old_value: "ANNUAL" }), clog("Einstellungen", { field: "completion_days" })])
+    .map(entry => entry.subjects), [["Skill A", "Skill B"], ["Skill C"], ["Einstellungen"]]);
+console.log("control_config_log ok");
+// Zustand, Takt und wer wie viel prüft.
+assert.deepEqual(CM.rowsOf(cdata, "role").map(CM.stateOf), ["ok", "ok", "gap", "off", "ok"]);
+assert.deepEqual(CM.cadence("SEMIANNUAL"), [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0]);
+assert.deepEqual(CM.cadence("QUARTERLY").join(""), "100100100100");
+assert.deepEqual([CM.cadence("MONTHLY").every(Boolean), CM.cadence("NONE").some(Boolean), CM.cadence(null)], [true, false, null]);
+assert.deepEqual(CM.reviewerSummary(CM.rowsOf(cdata, "role")).map(entry => [entry.name, entry.count]), [["Akademieleitung", 4]]);
+assert.equal(CM.filterRows(CM.rowsOf(cdata, "role"), { reviewer: 5 }).length, 4);
+assert.equal(CM.initials("Sabine Roth"), "SR");
+console.log("control_config_matrix ok");

@@ -1,4 +1,4 @@
-"""Mock-Daten fuer das Kontrollsystem (nur Entwicklungsinstanz, `/controls?mock=<persona>`).
+"""Mock-Daten fuer das Kontrollsystem (nur Entwicklungsinstanz, `/iks?mock=<persona>`).
 
 Die Payloads folgen dem Contract der SD-API (control-system-plan.md, Abschnitt 9). Felder, die SOFA
 zusaetzlich braucht, stehen in docs/backend-request-control-system.md und sind hier mit "Wunsch"
@@ -89,7 +89,7 @@ SYSTEMS = (
 PROCESS_CONTROL_ROLE = 6  # Verwaltungsleitung; fachlich offen (UHB), hier nur fuer den Mock gesetzt
 ROLE_INTERVAL = "QUARTERLY"
 
-_INTERVAL_MONTHS = {"QUARTERLY": 3, "SEMIANNUAL": 6, "ANNUAL": 12}
+_INTERVAL_MONTHS = {"MONTHLY": 1, "QUARTERLY": 3, "SEMIANNUAL": 6, "ANNUAL": 12}
 _TYPE_TITLES = {"ROLE": "Rollenkontrolle", "PROCESS": "Prozesskontrolle", "SYSTEM": "Systemkontrolle"}
 
 # Zustand im aktuellen Quartal (Index 0) bzw. im Vorquartal (-1); alles Aeltere ist abgeschlossen.
@@ -156,6 +156,10 @@ FIXED_STATUS = {"DELETION_DONE": "RESOLVED", "DELETION_PENDING": "INITIATED", "R
 # Pflichtbefunde, die ohne Massnahme als "kein Missstand" (CONFIRMED) gelten duerfen; sonst ist eine Abweichung Pflicht.
 CONFIRMABLE = {"NOT_IN_SOFA", "REVOKED_IN_SOFA", "LATE", "CANCELLED", "DUE_UNKNOWN", "SELF_INITIATED"}
 MATCH_ACTIONS = ("IDENT_SOFA", "IDENT_SYSTEM")
+# Mails (finales Konzept 1.6, SD-API 0.4): abschaltbar (503 mail_disabled); Personen ohne eindeutiges Postfach
+# (422 recipient_no_mailbox). Im Mock hat Jana Fuchs kein eindeutiges Postfach.
+MAILS_ENABLED = True
+NO_MAILBOX = {9004}
 MATCH_CLASSES = {"NOT_IN_SOFA", "MISSING_IN_SYSTEM"}
 
 
@@ -242,11 +246,15 @@ def _state_for(quarter_index: int, subject: dict, rng: random.Random) -> tuple[s
 def _build_run(run_id: int, subject: dict, created: datetime, period_from: datetime, completion_days: int,
                state: str, fraction: float, now: datetime, rng: random.Random, trigger: str = "SCHEDULED") -> dict:
     if subject["control_type"] == "SYSTEM":
-        return _build_system_run(run_id, subject, created, period_from, completion_days, state, fraction, now, rng,
-                                 trigger)
-    if subject["control_type"] == "PROCESS":
-        return _build_process_run(run_id, subject, created, period_from, completion_days, state, now, rng, trigger)
-    return _build_role_run(run_id, subject, created, period_from, completion_days, state, fraction, now, rng, trigger)
+        run = _build_system_run(run_id, subject, created, period_from, completion_days, state, fraction, now, rng,
+                                trigger)
+    elif subject["control_type"] == "PROCESS":
+        run = _build_process_run(run_id, subject, created, period_from, completion_days, state, now, rng, trigger)
+    else:
+        run = _build_role_run(run_id, subject, created, period_from, completion_days, state, fraction, now, rng, trigger)
+    # Vertretung (3.6): Prueferrolle der Prueferrolle, beim Erzeugen eingefroren.
+    run.setdefault("deputy_role_id", _controller(run["reviewer_role_id"]))
+    return run
 
 
 # ---------- Systemkontrolle: Positionen, Bewertungen, Kopfzahlen ----------
@@ -356,13 +364,16 @@ def _when(value: str) -> datetime:
 def _refresh_system(run: dict) -> None:
     """Kopfzahlen, Bearbeiter und Status aus den Positionen ableiten (System- und Prozesskontrolle)."""
     positions = run["items"]
-    required = [item for item in positions if item["decision_required"]]
     decided = [item for item in positions if item["decision"]]
+    # Ein zugeordnetes Paar zaehlt als eine Position (finales Konzept 3.3): gezaehlt wird die mit der kleineren ID.
+    units = [item for item in positions
+             if not (item["decision"] and item["decision"].get("match_item_id") and item["item_id"] > item["decision"]["match_item_id"])]
+    required = [item for item in units if item["decision_required"]]
     run["required"] = len(required)
     run["decided"] = sum(1 for item in required if item["decision"])
-    run["findings"] = sum(1 for item in positions if item["finding_code"])
+    run["findings"] = sum(1 for item in units if item["finding_code"])
     run["findings_open"] = sum(1 for item in required if item["finding_code"] and not item["decision"])
-    run["deviations"] = sum(1 for item in decided if item["decision"]["value"] == "DEVIATION")
+    run["deviations"] = sum(1 for item in units if item["decision"] and item["decision"]["value"] == "DEVIATION")
     run["kinds"] = dict(Counter(item["item_kind"] for item in positions))
     run["finding_counts"] = dict(Counter(item["finding_code"] for item in positions if item["finding_code"]))
     people: dict[int, dict] = {}
@@ -376,15 +387,12 @@ def _refresh_system(run: dict) -> None:
     run["started_at"] = min((_when(item["decision"]["at"]) for item in decided), default=None)
     run["last"] = run["contributors"][-1] if run["contributors"] else None
     if run["control_type"] == "ROLE":
-        # E2: offene Positionen, die Pruefer selbst betreffen (Zaehler je Person), und die bei der Ersatzrolle.
-        holders = set(HOLDERS.get(run["reviewer_role_id"], ()))
+        # Eigenbetroffenheit (3.6): offene Positionen, die Berechtigte selbst betreffen (Zaehler je Person), und solche,
+        # die gerade niemand entscheiden darf (keine Kaskade ueber die Vertretung hinaus).
+        deciders = _deciders(run)
         open_items = [item for item in required if not item["decision"]]
-        run["self_open"] = dict(Counter(user for item in open_items for user in item["_affected"] & holders))
-        alt_items = [item for item in positions if item.get("_alt_role")]
-        run["alt"] = {"role_id": alt_items[0]["_alt_role"], "total": len(alt_items),
-                      "decided": sum(1 for item in alt_items if item["decision"]),
-                      "decided_by": next((item["decision"]["by"]["id"] for item in alt_items if item["decision"]), None),
-                      } if alt_items else None
+        run["self_open"] = dict(Counter(user for item in open_items for user in item["_affected"] & deciders))
+        run["no_decider"] = sum(1 for item in open_items if not deciders - item["_affected"])
     awaiting = run["control_type"] == "SYSTEM" and run["upload"] is None
     run["status"] = "COMPLETED" if run["completed"] else ("AWAITING_UPLOAD" if awaiting else "OPEN")
 
@@ -418,7 +426,7 @@ def _build_system_run(run_id: int, subject: dict, created: datetime, period_from
     run = {"run_id": run_id, "subject_key": subject["key"], "control_type": "SYSTEM", "subject": subject["subject"],
            "reviewer_role_id": reviewer_id, "trigger_kind": trigger, "created_at": created, "period_from": period_from,
            "due_at": due, "items": [], "item_seq": 0, "upload": None, "upload_content": None, "completed": None,
-           "seal_digest": None, "alt": None, "self_open": {}}
+           "seal_digest": None, "self_open": {}, "no_decider": 0}
     list_day = (created + timedelta(days=rng.randint(1, 4))).date()
     if state != "upload" and holders and list_day <= now.date():
         case = _case(system_id, created.date())
@@ -470,7 +478,7 @@ def _build_process_run(run_id: int, subject: dict, created: datetime, period_fro
     run = {"run_id": run_id, "subject_key": subject["key"], "control_type": "PROCESS", "subject": subject["subject"],
            "reviewer_role_id": reviewer_id, "trigger_kind": trigger, "created_at": created, "period_from": period_from,
            "due_at": due, "items": [], "item_seq": 0, "upload": None, "upload_content": None, "completed": None,
-           "seal_digest": None, "alt": None, "self_open": {}}
+           "seal_digest": None, "self_open": {}, "no_decider": 0}
     current = state != "done"
     _set_positions(run, process_mock.build_case(period_from, created, PERSONS, current))
     horizon = min(now, due)
@@ -503,8 +511,13 @@ def _role_case(role_id: int, size: int, period_from: datetime, frozen_at: dateti
 
 
 def _controller(role_id: int) -> int | None:
-    """Verantwortliche Rolle einer Rolle: fuer die Pruefer-Rolle zugleich die Ersatzrolle (E2)."""
+    """Verantwortliche Rolle einer Rolle; fuer die Prueferrolle eines Laufs ist das die Vertretung (3.6)."""
     return next((control for rid, _, control, _ in ROLES if rid == role_id), None)
+
+
+def _deciders(run: dict) -> set[int]:
+    """Wer bearbeiten darf (3.6): Inhaber der Prueferrolle und der Vertretung."""
+    return set(HOLDERS.get(run["reviewer_role_id"], ())) | set(HOLDERS.get(run.get("deputy_role_id"), ()))
 
 
 def _role_actions(run: dict, item: dict) -> tuple:
@@ -513,11 +526,12 @@ def _role_actions(run: dict, item: dict) -> tuple:
     return choices[run["role_type"] == "PRIMARY"] if choices else ()
 
 
-def _decider(item: dict, holders: tuple, rng: random.Random) -> int | None:
-    """Wer eine Position im Mock bewertet hat: ein nicht betroffener Pruefer, sonst ein Inhaber der Ersatzrolle."""
+def _decider(run: dict, item: dict, rng: random.Random) -> int | None:
+    """Wer eine Position im Mock bewertet hat: ein nicht betroffener Pruefer, sonst jemand aus der Vertretung."""
+    holders = HOLDERS.get(run["reviewer_role_id"], ())
     others = [user for user in holders if user not in item["_affected"]]
-    if not others and item["_alt_role"]:
-        others = [user for user in HOLDERS.get(item["_alt_role"], ()) if user not in holders and user not in item["_affected"]]
+    if not others:
+        others = sorted(_deciders(run) - item["_affected"])
     return rng.choice(others) if others else None
 
 
@@ -534,24 +548,21 @@ def _role_generic(run: dict, item: dict) -> tuple:
 
 def _build_role_run(run_id: int, subject: dict, created: datetime, period_from: datetime, completion_days: int,
                     state: str, fraction: float, now: datetime, rng: random.Random, trigger: str) -> dict:
-    """Rollenkontrolle (6.1): Inhalt, Zuweisungen, Prozesse als Beleg. Sperre (E2) und Ersatzrolle folgen aus den
-    Betroffenen je Position; Kopfzahlen aus den Positionen."""
+    """Rollenkontrolle (6.1): Inhalt, Zuweisungen, Prozesse als Beleg. Die Sperre eigener Positionen folgt aus den
+    Betroffenen je Position, entscheiden duerfen Prueferrolle und Vertretung (3.6); Kopfzahlen aus den Positionen."""
     role_id, reviewer_id = subject["subject"]["id"], subject["reviewer_role_id"]
     holders = HOLDERS.get(reviewer_id, ())
     due = created + timedelta(days=completion_days)
     run = {"run_id": run_id, "subject_key": subject["key"], "control_type": "ROLE", "subject": subject["subject"],
            "reviewer_role_id": reviewer_id, "trigger_kind": trigger, "created_at": created, "period_from": period_from,
            "due_at": due, "items": [], "item_seq": 0, "upload": None, "upload_content": None, "completed": None,
-           "seal_digest": None, "alt": None, "self_open": {}, "role_type": role_mock.role_type(role_id)}
+           "seal_digest": None, "self_open": {}, "no_decider": 0, "role_type": role_mock.role_type(role_id),
+           "deputy_role_id": _controller(reviewer_id)}
     # Drehbuch nur fuer den planmaessigen Lauf des aktuellen Quartals; ein manueller Lauf ist frisch und offen.
     current = created.date() >= _quarter_start(now.date()) and trigger == "SCHEDULED"
     _set_positions(run, _role_case(role_id, subject["size"], period_from, created, current))
-    alt_role = _controller(reviewer_id)
     for item in run["items"]:
         item["_base_required"] = item["decision_required"]
-        # E2: entscheiden darf, wer nicht betroffen ist; sind alle Pruefer betroffen, die Ersatzrolle.
-        blocked = bool(holders) and item["decision_required"] and set(holders) <= item["_affected"]
-        item["_alt_role"] = alt_role if blocked and alt_role else None
     if not holders:
         state = "open"  # niemand kann bewerten (Befund B1)
     horizon = min(now, due)
@@ -563,7 +574,7 @@ def _build_role_run(run_id: int, subject: dict, created: datetime, period_from: 
         targets = []
     else:
         order = {"ASSIGNMENT": 0, "CONTENT": 1}
-        decidable = sorted((item for item in required if not item["_alt_role"]),
+        decidable = sorted((item for item in required if not set(holders) <= item["_affected"]),
                            key=lambda item: (bool(item["finding_code"]), order[item["item_kind"]]))
         targets = decidable[:round(len(required) * fraction)]
     chosen = {item["item_id"]: _role_generic(run, item) for item in targets}
@@ -578,7 +589,7 @@ def _build_role_run(run_id: int, subject: dict, created: datetime, period_from: 
         if item["item_id"] not in chosen:
             continue
         value, action, status, comment, extra = chosen[item["item_id"]]
-        by = extra if isinstance(extra, int) else _decider(item, holders, rng)
+        by = extra if isinstance(extra, int) else _decider(run, item, rng)
         if by is None:
             continue
         at = min(horizon, created + timedelta(days=3 + index // 18, hours=9 + index % 6, minutes=index % 50))
@@ -646,13 +657,10 @@ def _holds(user_id: int, role_id: int | None) -> bool:
 
 
 def _capacity(run: dict, user_id: int) -> str | None:
+    """REVIEWER (haelt die Prueferrolle), DEPUTY (haelt nur die Vertretung) oder None (Einsicht)."""
     if _holds(user_id, run["reviewer_role_id"]):
         return "REVIEWER"
-    alt = run["alt"]
-    if alt and _holds(user_id, alt["role_id"]):
-        if alt["decided"] < alt["total"] or alt["decided_by"] == user_id:
-            return "ALT_REVIEWER"
-    return None
+    return "DEPUTY" if _holds(user_id, run.get("deputy_role_id")) else None
 
 
 def _visible(run: dict, persona: dict) -> bool:
@@ -660,16 +668,11 @@ def _visible(run: dict, persona: dict) -> bool:
 
 
 def _progress(run: dict, capacity: str | None, user_id: int) -> dict:
-    alt = run["alt"]
-    if capacity == "ALT_REVIEWER":
-        return {"required": alt["total"], "decided": alt["decided"], "findings_open": 0, "self_blocked": 0,
-                "findings": 0, "deviations": 0, "alt_open": 0}
     return {
         "required": run["required"], "decided": run["decided"], "findings_open": run["findings_open"],
-        "self_blocked": run["self_open"].get(user_id, 0) if capacity == "REVIEWER" else 0,
-        # Wunsch: Befunde und Abweichungen gesamt, Positionen, die auf die Ersatzrolle warten.
-        "findings": run["findings"], "deviations": run["deviations"],
-        "alt_open": (alt["total"] - alt["decided"]) if alt else 0,
+        "self_blocked": run["self_open"].get(user_id, 0) if capacity else 0,
+        # Wunsch: Befunde und Abweichungen gesamt; Positionen, die gerade niemand entscheiden darf (3.6).
+        "findings": run["findings"], "deviations": run["deviations"], "no_decider": run["no_decider"],
     }
 
 
@@ -680,9 +683,22 @@ def _board_stage(run: dict) -> str:
 
 
 def _config_gap(run: dict) -> dict | None:
-    if run["status"] != "COMPLETED" and not HOLDERS.get(run["reviewer_role_id"], ()) and run["reviewer_role_id"] in HOLDERS:
+    """Wichtigste Luecke des Laufs: Prueferrolle ohne Inhaber, Positionen ohne Entscheider, Vertretung fehlt."""
+    if run["status"] == "COMPLETED":
+        return None
+    if not HOLDERS.get(run["reviewer_role_id"], ()) and run["reviewer_role_id"] in HOLDERS:
         return {"code": "control_role_without_holders"}
+    if run["no_decider"]:
+        return {"code": "no_decider"}
+    if not HOLDERS.get(run.get("deputy_role_id"), ()):
+        return {"code": "deputy_missing"}
     return None
+
+
+def _escalated_at(run: dict, now: datetime) -> str | None:
+    """Eskalation (3.8): der Schedulerdurchlauf nach der Faelligkeit setzt den Zeitpunkt einmal."""
+    at = run["due_at"] + timedelta(minutes=5)
+    return _stamp(at) if run["status"] != "COMPLETED" and at <= now else None
 
 
 def _head(run: dict, persona: dict, now: datetime) -> dict:
@@ -711,6 +727,7 @@ def _head(run: dict, persona: dict, now: datetime) -> dict:
                          for c in run["contributors"]],
         "completed": {"at": run["completed"]["at"], "by": run["completed"]["by"]} if run["completed"] else None,
         "config_gap": _config_gap(run),
+        "escalated_at": _escalated_at(run, now),
     }
 
 
@@ -729,9 +746,8 @@ def _blockers(run: dict) -> list[dict]:
     open_items = run["required"] - run["decided"]
     if open_items:
         blockers.append({"code": "items_open", "count": open_items})
-    alt = run["alt"]
-    if alt and alt["decided"] < alt["total"]:
-        blockers.append({"code": "alt_open", "count": alt["total"] - alt["decided"]})
+    if run["no_decider"]:
+        blockers.append({"code": "no_decider", "count": run["no_decider"]})
     return blockers
 
 
@@ -754,18 +770,37 @@ def _detail(run: dict, persona: dict, now: datetime) -> dict:
         },
         "actions": {
             "can_decide": not completed and capacity is not None and decidable > 0,
-            "can_complete": not completed and capacity == "REVIEWER" and not blockers,
+            "can_complete": not completed and capacity is not None and not blockers,
             "complete_blockers": blockers,  # Wunsch: strukturiert statt Freitext
-            "can_upload": not completed and capacity == "REVIEWER" and run["control_type"] == "SYSTEM",
+            "can_upload": not completed and capacity is not None and run["control_type"] == "SYSTEM",
         },
-        # Wunsch: Inhaber der Pruefer- und Ersatzrolle fuer "Verantwortung einsehen".
+        # Wunsch: Inhaber von Prueferrolle und Vertretung fuer "Verantwortung einsehen" (3.6).
         "reviewer_role": _role_with_holders(run["reviewer_role_id"]),
-        # Die Ersatzrolle greift nur, wenn alle Pruefer betroffen sind; entscheiden duerfen also nur die uebrigen.
-        "alt_reviewer_role": {**_role_with_holders(run["alt"]["role_id"], HOLDERS.get(run["reviewer_role_id"], ())),
-                              "open": run["alt"]["total"] - run["alt"]["decided"]} if run["alt"] else None,
+        "deputy_role": _role_with_holders(run["deputy_role_id"]) if run.get("deputy_role_id") else None,
+        "catalog": _catalog(run),
         "completion_comment": run["completed"]["comment"] if run["completed"] else None,
         "evidence": {"SYSTEM": _system_evidence, "PROCESS": _process_evidence, "ROLE": _role_evidence}[run["control_type"]](run),
     }
+
+
+def _catalog(run: dict) -> dict:
+    """Katalog je Befund des Laufs (finales Konzept 3.2): erlaubte Codes mit festem Status, CONFIRMED erlaubt.
+    Hauptrollen-Regel schon aufgeloest; FLAG (bzw. FLAG_CONTENT) fuer Auffaelligkeiten."""
+    def entry(actions, confirm):
+        return {"actions": [{"code": code, "status": FIXED_STATUS.get(code)} for code in (*actions, "OTHER")],
+                "confirm": confirm}
+
+    codes = sorted({item["finding_code"] for item in run["items"] if item["finding_code"]})
+    if run["control_type"] == "ROLE":
+        primary = run["role_type"] == "PRIMARY"
+        catalog = {code: entry(ROLE_REMEDY_ACTIONS[code][primary], code in CONFIRMABLE)
+                   for code in codes if code in ROLE_REMEDY_ACTIONS}
+        catalog["FLAG"] = entry(ROLE_REMEDY_ACTIONS["FLAG"][primary], False)
+        catalog["FLAG_CONTENT"] = entry(ROLE_REMEDY_ACTIONS["FLAG_CONTENT"][primary], False)
+        return catalog
+    catalog = {code: entry(REMEDY_ACTIONS[code], code in CONFIRMABLE) for code in codes if code in REMEDY_ACTIONS}
+    catalog["FLAG"] = entry((), False)
+    return catalog
 
 
 def _system_evidence(run: dict) -> dict:
@@ -831,10 +866,11 @@ def action_count(scenario: str, now: datetime | None = None) -> int:
             continue
         capacity = _capacity(run, persona["user_id"])
         progress = _progress(run, capacity, persona["user_id"])
-        if capacity == "ALT_REVIEWER" and progress["decided"] < progress["required"]:
+        # 1.7: als Pruefer, was jetzt zu tun ist; als Vertretung nur Ueberfaelliges (Eskalation).
+        if capacity == "DEPUTY" and run["due_at"] < now:
             count += 1
         elif capacity == "REVIEWER" and (run["status"] == "AWAITING_UPLOAD"
-                                         or progress["required"] - progress["decided"] - progress["self_blocked"] - progress["alt_open"] > 0):
+                                         or progress["required"] - progress["decided"] - progress["self_blocked"] - progress["no_decider"] > 0):
             count += 1
     return count
 
@@ -892,14 +928,13 @@ def _locate(scenario: str, run_id: int, now: datetime) -> tuple[dict, dict]:
     return run, persona
 
 
-def _writable(run: dict, persona: dict, now: datetime, alt_ok: bool = False) -> None:
-    """Schreibende Routen: abgeschlossene Laeufe sind gesperrt (E9), schreiben darf die Prueferrolle; beim Bewerten
-    der Rollenkontrolle auch die Ersatzrolle (alt_ok, je Position geprueft)."""
+def _writable(run: dict, persona: dict, now: datetime) -> None:
+    """Schreibende Routen: abgeschlossene Laeufe sind gesperrt (E9); schreiben duerfen Prueferrolle und Vertretung
+    mit denselben Rechten (3.6)."""
     if run["status"] == "COMPLETED":
         raise MockError(409, "run_completed", "Die Kontrolle ist abgeschlossen.")
-    capacity = _capacity(run, persona["user_id"])
-    if capacity != "REVIEWER" and not (alt_ok and capacity == "ALT_REVIEWER"):
-        raise MockError(403, "not_reviewer", "Nur Inhaber der Prüferrolle können hier bearbeiten.")
+    if _capacity(run, persona["user_id"]) is None:
+        raise MockError(403, "not_reviewer", "Nur Inhaber der Prüferrolle oder der Vertretung können hier bearbeiten.")
     _STATE[(now.date(), run["run_id"])] = run
 
 
@@ -907,12 +942,10 @@ def _item_view(item: dict, run: dict, persona: dict) -> dict:
     user = persona["user_id"]
     capacity = _capacity(run, user)
     mine = user in item.get("_affected", {item["_subject"]})
-    can_decide = capacity == "REVIEWER" and run["status"] == "OPEN"
-    alt_role = item.get("_alt_role")
+    can_decide = capacity is not None and run["status"] == "OPEN"
     if run["control_type"] == "ROLE":
-        # E2: eigene Positionen nicht; Positionen der Ersatzrolle nur deren Inhaber, die uebrigen nur die Pruefer.
-        allowed = _holds(user, alt_role) if alt_role else capacity == "REVIEWER"
-        can_decide = run["status"] == "OPEN" and item["decision_required"] and not mine and allowed
+        # 3.6: Pruefer und Vertretung entscheiden, nur eigene Positionen nicht.
+        can_decide = can_decide and item["decision_required"] and not mine
     return {
         "item_id": item["item_id"], "item_key": item["item_key"], "item_kind": item["item_kind"],
         "finding_code": item["finding_code"], "decision_required": item["decision_required"],
@@ -920,7 +953,6 @@ def _item_view(item: dict, run: dict, persona: dict) -> dict:
         # E3: in System- und Prozesskontrolle nur markiert, nicht gesperrt (Prozess: Person oder Ausloeser).
         "self_affected": mine,
         "can_decide": can_decide,
-        "alt_reviewer_role": {"id": alt_role, "name": ROLE_NAMES[alt_role]} if alt_role else None,
         "decision": item["decision"],
         "assist": item["assist"],  # Wunsch: Mitwirkungsanfragen an der Position
         "flag": item.get("flag"),  # Wunsch: vom Pruefer erfasste Auffaelligkeit an einer Position ohne Befund
@@ -928,11 +960,10 @@ def _item_view(item: dict, run: dict, persona: dict) -> dict:
 
 
 def run_items(scenario: str, run_id: int, now: datetime | None = None) -> dict:
-    """GET …/items: das Fenster laedt alle Positionen auf einmal (Filter und Sortierung im Client)."""
+    """GET …/items: immer alle Positionen des Laufs (K7); Filter und Sortierung im Client."""
     now = now or berlin_now()
     run, persona = _locate(scenario, run_id, now)
-    views = [_item_view(item, run, persona) for item in run["items"]]
-    return {"total": len(views), "items": views}
+    return {"items": [_item_view(item, run, persona) for item in run["items"]]}
 
 
 def _find_item(run: dict, item_id: int) -> dict:
@@ -967,14 +998,10 @@ def _apply_decision(run: dict, item: dict, body: dict, persona: dict, now: datet
     ref = str(body.get("remedy_ref") or "").strip() or None
     match_id = body.get("match_item_id") or None
     role = run["control_type"] == "ROLE"
-    if role:
-        view = _item_view(item, run, persona)
-        if view["self_affected"]:
-            raise MockError(403, "self_affected", "Eigene Position: entscheidet ein anderer Prüfer bzw. die Vertretung.")
-        if not item["decision_required"]:
-            raise MockError(409, "not_required", "Die Position braucht keine Bewertung.")
-        if not view["can_decide"]:
-            raise MockError(403, "not_reviewer", "Diese Position entscheidet die Prüferrolle bzw. die Vertretung.")
+    if role and _item_view(item, run, persona)["self_affected"]:
+        raise MockError(403, "self_affected", "Eigene Position: entscheidet ein anderer Prüfer bzw. die Vertretung.")
+    if not item["decision_required"]:
+        raise MockError(409, "not_required", "Die Position braucht keine Bewertung.")
     if value not in ("CONFIRMED", "DEVIATION"):
         raise MockError(422, "decision_invalid", "Bewertung fehlt.")
     if len(comment) > 1000 or (ref and len(ref) > 60):
@@ -1019,7 +1046,7 @@ def decide(scenario: str, run_id: int, item_id: int, body: dict, now: datetime |
     """PUT …/items/{item_id}/decision nach 9.4, plus remedy_action, remedy_ref und match_item_id (Wunsch)."""
     now = now or berlin_now()
     run, persona = _locate(scenario, run_id, now)
-    _writable(run, persona, now, alt_ok=True)
+    _writable(run, persona, now)
     return _changed(run, persona, now, _apply_decision(run, _find_item(run, item_id), body, persona, now))
 
 
@@ -1027,7 +1054,8 @@ BULK_MAX = 200
 
 
 def decide_bulk(scenario: str, run_id: int, body: dict, now: datetime | None = None) -> dict:
-    """Wunsch POST …/decisions/bulk: dieselbe Bewertung fuer mehrere Positionen mit demselben Befund (Prozesskontrolle).
+    """POST …/decisions/bulk (K6): dieselbe Bewertung fuer mehrere Positionen mit demselben finding_code; "kein Befund"
+    zaehlt als eigener Wert. Damit auch "Alle gezeigten bestaetigen" der Rollenkontrolle (decision CONFIRMED).
     Jede Position wird wie bei PUT …/decision geprueft und mit Bearbeiter gespeichert; die Antwort meldet je ID das
     Ergebnis im Muster der Task-Bulk-Routen. Zuordnungen gehen nur einzeln."""
     now = now or berlin_now()
@@ -1037,7 +1065,7 @@ def decide_bulk(scenario: str, run_id: int, body: dict, now: datetime | None = N
     if body.get("match_item_id"):
         raise MockError(422, "match_invalid", "Zuordnen geht nur einzeln.")
     items = [_find_item(run, item_id) for item_id in ids]
-    if len({item["finding_code"] for item in items}) != 1 or items[0]["finding_code"] is None:
+    if len({item["finding_code"] for item in items}) != 1:
         raise MockError(422, "mixed_findings", "Gemeinsam bewerten geht nur bei Positionen mit demselben Befund.")
     payload = {key: body.get(key) for key in ("decision", "remedy_status", "remedy_action", "remedy_ref", "comment")}
     results, changed = [], []
@@ -1057,35 +1085,14 @@ def _bulk_ids(body: dict) -> list[int]:
     return ids
 
 
-def bulk_confirm(scenario: str, run_id: int, body: dict, now: datetime | None = None) -> dict:
-    """POST …/decisions/bulk-confirm (9.4, O5): bestaetigt unauffaellige Positionen der Rollenkontrolle, jede einzeln mit
-    Bearbeiter. Positionen mit Befund oder Auffaelligkeit, eigene und fremde Positionen meldet die Antwort je ID."""
-    now = now or berlin_now()
-    run, persona = _locate(scenario, run_id, now)
-    _writable(run, persona, now, alt_ok=True)
-    if run["control_type"] != "ROLE":
-        raise MockError(409, "not_role_control", "Sammelbestätigung nur bei der Rollenkontrolle.")
-    results, changed = [], []
-    for item_id in _bulk_ids(body):
-        try:
-            item = _find_item(run, item_id)
-            if item["finding_code"] or item.get("flag"):
-                raise MockError(422, "finding_present", "Positionen mit Befund einzeln bewerten.")
-            changed += _apply_decision(run, item, {"decision": "CONFIRMED"}, persona, now)
-            results.append({"item_id": item_id, "ok": True})
-        except MockError as error:
-            results.append({"item_id": item_id, "ok": False, "code": error.code, "message": error.message})
-    return {"results": results, **_changed(run, persona, now, changed)}
-
-
 def undecide(scenario: str, run_id: int, item_id: int, now: datetime | None = None) -> dict:
     """DELETE …/decision: setzt die Bewertung zurueck, bei einer Zuordnung beide Positionen."""
     now = now or berlin_now()
     run, persona = _locate(scenario, run_id, now)
-    _writable(run, persona, now, alt_ok=True)
+    _writable(run, persona, now)
     item = _find_item(run, item_id)
     if run["control_type"] == "ROLE" and not _item_view(item, run, persona)["can_decide"]:
-        raise MockError(403, "not_reviewer", "Diese Position entscheidet die Prüferrolle bzw. die Vertretung.")
+        raise MockError(403, "self_affected", "Eigene Position: entscheidet ein anderer Prüfer bzw. die Vertretung.")
     changed = [item] + _release_partner(run, item)
     item["decision"] = None
     return _changed(run, persona, now, changed)
@@ -1111,7 +1118,8 @@ def upload(scenario: str, run_id: int, filename: str, content: bytes, list_date:
                         error_count=len(errors))
     if not rows:
         raise MockError(422, "upload_invalid", "Die Liste enthält keine Zeilen.", errors=[], error_count=0)
-    decided = sum(1 for item in run["items"] if item["decision"])
+    # P4: verworfen werden Bewertungen und Auffaelligkeiten ohne Bewertung.
+    decided = sum(1 for item in run["items"] if item["decision"] or item.get("flag"))
     if decided and not replace:
         raise MockError(409, "decisions_exist", "Es gibt schon Bewertungen.", count=decided)
     replaced = list((run["upload"] or {}).get("replaced", []))
@@ -1144,6 +1152,11 @@ def complete(scenario: str, run_id: int, comment: str | None, now: datetime | No
     return _detail(run, persona, now)
 
 
+def _mails_enabled() -> None:
+    if not MAILS_ENABLED:
+        raise MockError(503, "mail_disabled", "Der Mailversand ist abgeschaltet.")
+
+
 def _message(body: dict, limit: int) -> str:
     message = str((body or {}).get("message") or "").strip()
     if len(message) > limit:
@@ -1157,15 +1170,14 @@ def assist(scenario: str, run_id: int, body: dict, now: datetime | None = None) 
     now = now or berlin_now()
     run, persona = _locate(scenario, run_id, now)
     _writable(run, persona, now)
-    pool = set(HOLDERS.get(run["reviewer_role_id"], ()))
-    alt_role = _find_item(run, int(body["item_id"])).get("_alt_role") if body.get("item_id") else None
-    if alt_role:  # E2-Position: auch die Vertretung (Backend-Request 10)
-        pool |= set(HOLDERS.get(alt_role, ()))
-    pool -= {persona["user_id"]}
+    pool = _deciders(run) - {persona["user_id"]}  # Pruefer und Vertretung (3.6)
     user_id = int(body.get("user_id")) if str(body.get("user_id", "")).isdigit() else None
     if user_id not in pool:
-        raise MockError(422, "recipient_invalid", "Empfänger aus der Prüferrolle wählen.")
+        raise MockError(422, "recipient_invalid", "Empfänger aus Prüferrolle oder Vertretung wählen.")
     _message(body, MESSAGE_MAX)
+    _mails_enabled()
+    if user_id in NO_MAILBOX:
+        raise MockError(422, "recipient_no_mailbox", f"{PERSONS[user_id]} hat kein eindeutiges Postfach.")
     changed = []
     if body.get("item_id"):
         item = _find_item(run, int(body["item_id"]))
@@ -1180,14 +1192,12 @@ def flag(scenario: str, run_id: int, item_id: int, body: dict, now: datetime | N
     bewertet wird sie mit einer freien Massnahme (OTHER)."""
     now = now or berlin_now()
     run, persona = _locate(scenario, run_id, now)
-    _writable(run, persona, now, alt_ok=True)
+    _writable(run, persona, now)
     item = _find_item(run, item_id)
     if item["finding_code"] or item["decision"]:
         raise MockError(409, "flag_not_allowed", "Nur an Positionen ohne Befund und ohne Bewertung.")
     if run["control_type"] == "ROLE" and not (item["decision_required"] and _item_view(item, run, persona)["can_decide"]):
         raise MockError(409, "flag_not_allowed", "Nur an eigenen Pflichtpositionen ohne Befund.")
-    if run["control_type"] != "ROLE" and _capacity(run, persona["user_id"]) != "REVIEWER":
-        raise MockError(403, "not_reviewer", "Nur Inhaber der Prüferrolle können hier bearbeiten.")
     note = str((body or {}).get("note") or "").strip()
     if not note:
         raise MockError(422, "note_required", "Auffälligkeit beschreiben.")
@@ -1202,7 +1212,7 @@ def unflag(scenario: str, run_id: int, item_id: int, now: datetime | None = None
     """Wunsch DELETE …/items/{item_id}/flag: Auffaelligkeit zuruecknehmen, samt ihrer Bewertung."""
     now = now or berlin_now()
     run, persona = _locate(scenario, run_id, now)
-    _writable(run, persona, now, alt_ok=True)
+    _writable(run, persona, now)
     item = _find_item(run, item_id)
     if not item.get("flag"):
         raise MockError(409, "flag_not_found", "Keine Auffälligkeit erfasst.")
@@ -1310,8 +1320,10 @@ def task_reminder(scenario: str, run_id: int, item_id: int, body: dict | None = 
         raise MockError(409, "task_not_open", "Die Aufgabe ist nicht offen.")
     message = _message(body, TASK_NOTE_MAX)
     block = _reminder_block(run, task)
-    if len(block) + 1 + len(message) > TASK_NOTE_MAX:
-        raise MockError(422, "too_long", f"Notiz höchstens {TASK_NOTE_MAX} Zeichen.")
+    limit = TASK_NOTE_MAX - len(block) - 1
+    if len(message) > limit:  # P5: den festen Block baut der Server, limit = Zeichen fuer den eigenen Text
+        raise MockError(422, "too_long", f"Eigener Text höchstens {limit} Zeichen.", limit=limit)
+    _mails_enabled()
     target = "assignee" if task["assignee"] else "backlog"
     to = task["assignee"]["name"] if task["assignee"] else task["backlog"]["name"]
     return {"target": target, "to": to, "task_id": task["id"], "note": " ".join(filter(None, (block, message)))}
@@ -1344,27 +1356,3 @@ def _reminder_block(run: dict, task: dict) -> str:
     due = f", fällig {datetime.fromisoformat(task['due']).strftime('%d.%m.%Y')}" if task.get("due") else ""
     display_id = f"KTR-{run['created_at'].year}-{run['run_id']:06d}"
     return f"Erinnerung aus Kontrolle {display_id}: bitte erledigen{due}."
-
-
-def contact_person(item: dict, target: str | None = None) -> dict | None:
-    """Betroffene Person einer Position: Person am SOFA-Konto bzw. an der Zuweisung, sonst ein eindeutiger
-    Namenstreffer ohne Zugang. Prozesskontrolle: mit target=initiator der Ausloeser des Prozesses."""
-    payload = item["payload"]
-    if target == "initiator":
-        return (payload.get("process") or {}).get("initiator")
-    candidates = payload.get("name_candidates") or []
-    return ((payload.get("sofa") or {}).get("person") or payload.get("person")
-            or (candidates[0] if len(candidates) == 1 else None))
-
-
-def person_mail(scenario: str, run_id: int, item_id: int, body: dict | None = None,
-                now: datetime | None = None) -> dict:
-    """Wunsch POST …/items/{item_id}/person-mail: Rueckfrage an die betroffene Person (aktiv, nicht der Pruefer)."""
-    now = now or berlin_now()
-    run, persona = _locate(scenario, run_id, now)
-    _writable(run, persona, now)
-    person = contact_person(_find_item(run, item_id), (body or {}).get("target"))
-    if not person or not person.get("is_active") or person["id"] == persona["user_id"]:
-        raise MockError(409, "person_unavailable", "Keine erreichbare Person an dieser Position.")
-    _message(body, MESSAGE_MAX)
-    return {"to": person["name"]}

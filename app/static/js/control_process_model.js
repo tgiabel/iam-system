@@ -31,23 +31,17 @@
     const REMEDIES = {
         LATE_NOTICE: { label: "Spät gemeldet", side: "NOTICE", status: "RESOLVED" },
         LATE_EXECUTION: { label: "Spät umgesetzt", side: "EXECUTION", status: "RESOLVED" },
-        DONE_SINCE: { label: "Inzwischen erledigt", side: "EXECUTION", status: "RESOLVED", fixed: true },
-        STILL_OPEN: { label: "Weiter offen", side: "EXECUTION", status: "INITIATED", fixed: true },
-        REVOCATION_WITHDRAWN: { label: "Entzug zurückgenommen", side: null, status: "RESOLVED", fixed: true },
+        DONE_SINCE: { label: "Inzwischen erledigt", side: "EXECUTION", status: "RESOLVED" },
+        STILL_OPEN: { label: "Weiter offen", side: "EXECUTION", status: "INITIATED" },
+        REVOCATION_WITHDRAWN: { label: "Entzug zurückgenommen", side: null, status: "RESOLVED" },
         CANCEL_UNJUSTIFIED: { label: "Abbruch unbegründet", side: null, status: "INITIATED", quick: "revoke" },
         OTHER: { label: "Sonstige", side: null, status: null },
     };
     // Beschriftung der zwei Schritte im Editor und der Bewertung.
     const STEP_LABELS = { choose: "Befund einordnen", change: "Einordnung ändern", status: "Maßnahme",
         comment: "Was wurde unternommen?", reason: "Begründung" };
-    const CATALOG = {
-        LATE: ["LATE_NOTICE", "LATE_EXECUTION"],
-        // Frist nicht ermittelbar: der Prüfer stellt sie fest; überschritten heißt wie bei LATE Meldung oder Umsetzung.
-        DUE_UNKNOWN: ["LATE_NOTICE", "LATE_EXECUTION"],
-        // Offen zum Stichtag: gefragt ist der Stand heute, er ergibt den Status.
-        OPEN_OVERDUE: ["DONE_SINCE", "STILL_OPEN", "REVOCATION_WITHDRAWN"],
-        CANCELLED: ["CANCEL_UNJUSTIFIED"],
-    };
+    // Erlaubte Codes, fester Status und „kein Missstand“ je Befund liefert der Server (run.catalog, 3.2); hier nur die
+    // Beschriftung von CONFIRMED.
     const CONFIRMS = {
         LATE: "Zugang war vorher gesperrt",
         CANCELLED: "Abbruch begründet",
@@ -347,23 +341,21 @@
         return null;
     }
 
-    function optionsFor(row) {
+    function optionsFor(row, rows, run) {
         const code = primary(row).finding_code;
-        if (primary(row).flag) return [{ id: "OTHER", label: "Maßnahme zur Auffälligkeit", side: null }];
+        if (primary(row).flag) return [{ id: "OTHER", label: "Maßnahme zur Auffälligkeit", side: null, fixed: null }];
         const suggested = suggestion(row);
-        const options = (CATALOG[code] || []).map(id => ({ id, label: REMEDIES[id].label, side: REMEDIES[id].side, suggested: id === suggested }));
-        options.push({ id: "OTHER", label: REMEDIES.OTHER.label, side: null });
-        if (CONFIRMS[code]) options.push({ id: "CONFIRM", label: CONFIRMS[code], side: null, confirm: true });
+        const options = B.catalogOptions(run, row, REMEDIES, id => ({ suggested: id === suggested }));
+        if (B.catalogOf(run, row).confirm) options.push({ id: "CONFIRM", label: CONFIRMS[code] || "Kein Missstand", side: null, confirm: true });
         return options;
     }
 
-    function statusFixed(option) {
-        return option === "CONFIRM" || Boolean(REMEDIES[option]?.fixed);
+    function statusFixed(option, row, run) {
+        return option === "CONFIRM" || Boolean(B.fixedStatus(run, row, option));
     }
 
-    function selectOption(form, option) {
-        const status = REMEDIES[option]?.status;
-        return { ...form, option, status: status || (option === form.option ? form.status : "") };
+    function selectOption(form, option, row, run) {
+        return B.selectOption(form, option, row, run, REMEDIES);
     }
 
     function formFrom(row) {
@@ -371,7 +363,7 @@
     }
 
     // Formular → Payload für PUT …/decision bzw. POST …/decisions/bulk (bulk: weitere item_ids).
-    function buildDecision(form, row) {
+    function buildDecision(form, row, run) {
         const comment = String(form.comment || "").trim();
         const ref = String(form.ref || "").trim();
         if (!form.option) return { error: "Maßnahme wählen" };
@@ -379,7 +371,7 @@
         if (comment.length > B.COMMENT_MAX) return { error: `Kommentar höchstens ${B.COMMENT_MAX} Zeichen` };
         if (ref.length > B.REF_MAX) return { error: `Beleg höchstens ${B.REF_MAX} Zeichen` };
         if (form.option === "CONFIRM") {
-            if (!CONFIRMS[primary(row).finding_code]) return { error: "Maßnahme wählen" };
+            if (!B.catalogOf(run, row).confirm) return { error: "Maßnahme wählen" };
             return { payload: { decision: "CONFIRMED", remedy_status: null, remedy_action: null, remedy_ref: null, comment } };
         }
         if (!STATUS_LABELS[form.status]) return { error: "Behoben oder eingeleitet wählen" };
@@ -396,27 +388,14 @@
 
     // ---------- Kontakt ----------
 
-    function contactPerson(row, target) {
-        return target === "initiator" ? row.process.initiator : row.person;
-    }
-
     function rowTasks(row) {
         return row.tasks;
     }
 
-    // Mitwirkung je übrigem Prüfer, der Auslöser (Rückfrage zur Meldung), die Person (nur aktiv, nicht der Prüfer),
-    // Bearbeiter bzw. Backlog je offener Entzugsaufgabe.
-    function contacts(row, pool, meId) {
-        const asked = new Set((primary(row).assist || []).map(entry => entry.to.id));
-        const options = pool.map(person => ({ id: `assist:${person.id}`, label: `Mitwirkung: ${person.name}${asked.has(person.id) ? " (angefragt)" : ""}` }));
-        const initiator = row.process.initiator;
-        if (initiator && initiator.is_active !== false && initiator.id !== meId) {
-            options.push({ id: "initiator", label: `${initiator.name} anschreiben (Auslöser)` });
-        }
-        const person = row.person;
-        if (person && person.is_active !== false && person.id !== meId && person.id !== initiator?.id) {
-            options.push({ id: "person", label: `${person.name} anschreiben` });
-        }
+    // Mitwirkung je übriger Person aus Prüferrolle und Vertretung, Bearbeiter bzw. Backlog je offener Entzugsaufgabe.
+    // Auslöser oder Person anschreiben gibt es in v1 nicht (SD-API K4).
+    function contacts(row, pool) {
+        const options = B.assistContacts(row, pool);
         row.tasks.filter(task => OPEN_STATES.has(task.current?.status || task.status)).forEach(task => {
             const target = task.assignee ? task.assignee.name : `Backlog ${task.backlog?.name}`;
             options.push({ id: `task:${task.id}`, label: `${target} erinnern · Aufgabe #${task.id}` });
@@ -425,15 +404,6 @@
     }
 
     function compose(kind, args) {
-        const { run, me, row } = args;
-        const process = row?.process || {};
-        if (kind === "person") {
-            return { subject: `Rückfrage: ${process.label} #${process.id}`, block: `${me.name} bittet um Rückmeldung zum ${process.label} #${process.id} (Kontrolle ${run.display_id}).`, link: "", limit: B.MESSAGE_MAX };
-        }
-        if (kind === "task-new") {
-            const block = `Anlass: Kontrolle ${run.display_id} (Entzüge), Prozess #${process.id}.`;
-            return { subject: "", block, link: "", limit: B.TASK_NOTE_MAX - block.length - 1 };
-        }
         return B.compose(kind, args);
     }
 
@@ -472,11 +442,11 @@
     }
 
     return {
-        CLASSES, REMEDIES, CATALOG, CONFIRMS, SIDE_LABELS, STEP_LABELS, STATUS_LABELS, QUICK_LABELS, QUICK_FILTERS, SORTS, FLAGGED, AUTO_LABEL, CLASSIFIES,
+        CLASSES, REMEDIES, CONFIRMS, SIDE_LABELS, STEP_LABELS, STATUS_LABELS, QUICK_LABELS, QUICK_FILTERS, SORTS, FLAGGED, AUTO_LABEL, CLASSIFIES,
         COMMENT_MAX: B.COMMENT_MAX, REF_MAX: B.REF_MAX, FLAG_MAX: B.FLAG_MAX, MESSAGE_MAX: B.MESSAGE_MAX, TASK_NOTE_MAX: B.TASK_NOTE_MAX,
         outcomeOf: B.outcomeOf, decisionLabel: B.decisionLabel, taskAccess: B.taskAccess, initials: B.initials,
         buildRows, primary, rowState, tone, classOf, taskOutcome, taskStats, pips, taskTimeline, retroactive, checks, findingText, verdictOf,
         filterRows, quickCounts, sortRows, suggestion, optionsFor, statusFixed, selectOption, formFrom, buildDecision,
-        bulkCandidates, contactPerson, rowTasks, contacts, compose, PROGRESS, progressOf, progress, summary,
+        bulkCandidates, rowTasks, contacts, compose, PROGRESS, progressOf, progress, summary,
     };
 }));

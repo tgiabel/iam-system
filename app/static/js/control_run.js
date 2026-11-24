@@ -64,7 +64,8 @@
 
     const day = value => C.formatDay(C.dayKey(value));
     const chip = (label, tone = "neutral") => `<span class="ui-chip ui-chip-sm ui-chip-${tone}">${esc(label)}</span>`;
-    const editable = () => state.run?.my_capacity === "REVIEWER" && state.run.status === "OPEN";
+    // Prüferrolle und Vertretung haben dieselben Rechte (finales Konzept 3.6).
+    const editable = () => Boolean(state.run?.my_capacity) && state.run.status === "OPEN";
     // Je Position: darf ich sie jetzt bewerten? (Rollenkontrolle: eigene Positionen gesperrt, Vertretung nur ihre, E2)
     const canEdit = row => state.run?.status === "OPEN" && Boolean(M.primary(row)?.can_decide);
     const flaggable = row => (M.flaggable ? M.flaggable(row) : ["clean", "hint"].includes(M.rowState(row)));
@@ -72,11 +73,10 @@
     const hasPositions = () => Boolean(state.run && (view || state.run.upload));
     const rowById = id => state.rows.find(row => row.id === id);
     const rowOfItem = itemId => state.rows.find(row => row.items.some(item => item.item_id === itemId));
-    // Mitwirkung: übrige Prüfer, bei Positionen der Ersatzrolle (E2) auch deren Inhaber.
-    const assistPool = row => [...(state.run?.reviewer_role?.holders || []),
-        ...(row && M.primary(row)?.alt_reviewer_role ? state.run?.alt_reviewer_role?.holders || [] : [])]
+    // Mitwirkung: alle übrigen Inhaber von Prüferrolle und Vertretung.
+    const assistPool = () => [...(state.run?.reviewer_role?.holders || []), ...(state.run?.deputy_role?.holders || [])]
         .filter((person, index, list) => person.id !== ctx.me?.id && list.findIndex(other => other.id === person.id) === index);
-    const contactsOf = row => editable() ? M.contacts(row, assistPool(row), ctx.me?.id) : [];
+    const contactsOf = row => editable() ? M.contacts(row, assistPool()) : [];
     // Einordnung gesperrter Positionen nennt die Entscheider (Rollenkontrolle).
     const verdictRun = () => ({ ...state.run, me: ctx.me?.id });
     // Seite eines Fehlers: SOFA oder der Name des geprüften Systems.
@@ -158,7 +158,7 @@
         document.title = `${run.subject?.name || ""} · ${C.TYPE_LABELS[run.control_type] || "Kontrolle"}`;
         $("ctr-eyebrow").innerHTML = eyebrow(run);
         $("ctr-title").textContent = view?.title ? view.title(run) : run.subject?.name || "Kontrolle";
-        $("ctr-badge").innerHTML = run.my_capacity === "ALT_REVIEWER" ? chip("Vertretung", "accent") : run.my_capacity ? "" : chip("Einsicht");
+        $("ctr-badge").innerHTML = run.my_capacity === "DEPUTY" ? chip("Vertretung", "accent") : run.my_capacity ? "" : chip("Einsicht");
         $("ctr-info-pop").innerHTML = runFacts(run);
 
         state.menu = [];
@@ -217,7 +217,7 @@
         if (!done) progress.innerHTML = progressHtml();
         // Abschließen: runder Button neben der Leiste, aktiv erst, wenn nichts mehr offen ist.
         const ready = Boolean(run.actions?.can_complete);
-        complete.hidden = !(run.my_capacity === "REVIEWER" && !done);
+        complete.hidden = !(run.my_capacity && !done); // Prüferrolle und Vertretung (3.6)
         complete.setAttribute("aria-disabled", String(!ready));
         complete.classList.toggle("is-ready", ready);
         complete.title = ready ? "Abschließen" : (run.actions?.complete_blockers || []).map(C.blockerText).join(" · ") || "Abschließen";
@@ -704,7 +704,7 @@
         const ready = form.option !== "MATCH" || form.matchId;
         const remedy = ready && form.option !== "CONFIRM";
         const status = !remedy ? ""
-            : !M.statusFixed(form.option) ? segmented("status", [["INITIATED", "Eingeleitet"], ["RESOLVED", "Behoben"]])
+            : !M.statusFixed(form.option, row, state.run) ? segmented("status", [["INITIATED", "Eingeleitet"], ["RESOLVED", "Behoben"]])
                 : form.status ? chip(M.STATUS_LABELS[form.status], form.status === "RESOLVED" ? "warning" : "purple") : "";
         const quick = remedy ? quickButton(M.REMEDIES[form.option]?.quick) : "";
         const statusLine = status || quick
@@ -764,7 +764,7 @@
         const options = M.optionsFor(row, state.rows, state.run);
         const form = { ...M.formFrom(row), fix: true };
         // Nur eine Möglichkeit (Auffälligkeit): direkt zu den Angaben.
-        return options.length === 1 && !form.option ? M.selectOption(form, options[0].id) : form;
+        return options.length === 1 && !form.option ? M.selectOption(form, options[0].id, row, state.run) : form;
     }
 
     // Zeile auf- oder zuklappen; mode: details, edit oder flag. Ein Entwurf wird nicht stillschweigend verworfen.
@@ -862,7 +862,7 @@
     async function saveDecision() {
         const row = rowById(state.openId);
         if (!row) return;
-        const result = M.buildDecision(state.form, row);
+        const result = M.buildDecision(state.form, row, state.run);
         if (result.error) {
             editorError(result.error);
             return;
@@ -926,7 +926,7 @@
         }
         const option = event.target.closest("[data-option]");
         if (option) {
-            state.form = M.selectOption(state.form, option.dataset.option);
+            state.form = M.selectOption(state.form, option.dataset.option, rowById(state.openId), state.run);
             state.step = "detail";
             state.stepDir = "forward";
             rerenderPanel();
@@ -974,28 +974,31 @@
         return true;
     }
 
-    // Schnellzugriff auf bestehende SOFA-Dialoge (Rollenvergabe, Rollenentzug), die eine Aufgabe anlegen. Vorher
-    // kann der Prüfer eine Notiz für die neue Aufgabe mitgeben (fester Anlass plus eigener Text).
+    // Schnellzugriff auf bestehende SOFA-Dialoge (Rollenvergabe, Rollenentzug …) in einem neuen Tab. Eine Notiz für die
+    // neue Aufgabe gibt es nicht (SD-API K2); den Bezug dokumentiert der Beleg (Prozess-ID).
     function quickAccess(kind) {
         const row = rowById(state.openId);
-        if (row) openCompose(row, "task-new", { quick: kind });
+        if (!row) return;
+        const person = row.sofa?.person || M.primary(row).payload?.person || row.person;
+        const target = view?.quickTarget ? view.quickTarget({ quick: kind, row }, person) : `${M.QUICK_LABELS[kind]} für ${person?.name || "–"}`;
+        showFlash(`Mock: öffnet ${target} in einem neuen Tab`);
     }
 
     function openTask(taskId) {
         showFlash(`Mock: öffnet Aufgabe #${taskId} in einem neuen Tab`);
     }
 
-    // ---------- Nachrichten: ✉-Menü der Zeile und Notiz für neue Aufgaben ----------
-    // Jede Nachricht hat einen festen Block (nicht bearbeitbar) und optional eigenen Text.
+    // ---------- Nachrichten: ✉-Menü der Zeile ----------
+    // Mitwirkung und Erinnerung; jede Nachricht hat einen festen Block (nicht bearbeitbar) und optional eigenen Text.
 
-    const COMPOSE_TITLES = { assist: "Mitwirkung anfragen", person: "Person anschreiben", task: "An Aufgabe erinnern", "task-new": "Notiz für die neue Aufgabe" };
+    const COMPOSE_TITLES = { assist: "Mitwirkung anfragen", task: "An Aufgabe erinnern" };
+    // Mailfehler der SD-API (0.4) mit eigenem Text, falls die Meldung fehlt.
+    const MAIL_ERRORS = { mail_disabled: "Der Mailversand ist abgeschaltet.", recipient_no_mailbox: "Für diese Person ist kein eindeutiges Postfach hinterlegt." };
 
     function openContactMenu(button, row) {
         L.openMenu(button, contactsOf(row), id => {
             if (id.startsWith("assist:")) openCompose(row, "assist", { userId: Number(id.slice(7)) });
             else if (id.startsWith("task:")) openCompose(row, "task", { taskId: Number(id.slice(5)) });
-            else if (id === "initiator") openCompose(row, "person", { target: "initiator" });
-            else openCompose(row, id);
         });
     }
 
@@ -1006,26 +1009,17 @@
         const item = M.primary(row);
         const query = ctx.mock ? { mock: ctx.mock } : {};
         const links = {
-            item: `${window.location.origin}${withParams(`/controls/${state.run.run_id}`, { ...query, item: item.item_id })}`,
-            run: `${window.location.origin}${withParams(`/controls/${state.run.run_id}`, query)}`,
+            item: `${window.location.origin}${withParams(`/iks/${state.run.run_id}`, { ...query, item: item.item_id })}`,
+            run: `${window.location.origin}${withParams(`/iks/${state.run.run_id}`, query)}`,
         };
-        return M.compose(c.kind, {
-            run: state.run, me: ctx.me, task: composeTask(c), scope: c.scope, links, row,
-            identifier: row.sofa?.identifier || row.list?.identifier || item.payload?.resource?.name,
-        });
+        return M.compose(c.kind, { run: state.run, me: ctx.me, task: composeTask(c), scope: c.scope, links, row });
     }
 
     function composeTo(c) {
         const row = c.row;
-        if (c.kind === "assist") return assistPool(row).find(person => person.id === c.userId)?.name || "";
-        if (c.kind === "person") return M.contactPerson(row, c.target)?.name || "";
-        if (c.kind === "task") {
-            const task = composeTask(c);
-            return task.assignee ? `${task.assignee.name} (Bearbeiter)` : `Backlog ${task.backlog?.name} (alle)`;
-        }
-        const person = row.sofa?.person || M.primary(row).payload?.person || M.contactPerson(row);
-        if (view?.quickTarget) return view.quickTarget(c, person);
-        return `${M.QUICK_LABELS[c.quick]} für ${person?.name || "–"}`;
+        if (c.kind === "assist") return assistPool().find(person => person.id === c.userId)?.name || "";
+        const task = composeTask(c);
+        return task.assignee ? `${task.assignee.name} (Bearbeiter)` : `Backlog ${task.backlog?.name} (alle)`;
     }
 
     function renderCompose() {
@@ -1039,9 +1033,9 @@
             : "";
         const note = c.kind === "task" ? `<p class="ctr-compose-hint">Wird auch als Notiz in Aufgabe #${c.taskId} gespeichert.</p>` : "";
         $("ctr-mail-title").textContent = COMPOSE_TITLES[c.kind];
-        $("ctr-mail-submit").textContent = c.kind === "task-new" ? `${M.QUICK_LABELS[c.quick]} öffnen` : "Senden";
+        $("ctr-mail-submit").textContent = "Senden";
         $("ctr-mail-body").innerHTML = `<div class="ctr-compose">
-                <div class="ctr-compose-row"><span>${c.kind === "task-new" ? "Für" : "An"}</span><strong>${esc(composeTo(c))}</strong></div>
+                <div class="ctr-compose-row"><span>An</span><strong>${esc(composeTo(c))}</strong></div>
                 ${scope}
                 ${text.subject ? `<div class="ctr-compose-row"><span>Betreff</span><strong>${esc(text.subject)}</strong></div>` : ""}
                 <div class="ctr-compose-msg">
@@ -1066,21 +1060,14 @@
         const c = state.compose;
         const message = $("ctr-compose-text").value.trim();
         const item = M.primary(c.row);
-        if (c.kind === "task-new") {
-            $("ctr-mail-dialog").close();
-            // Im Echtbetrieb: Deep Link in die Userverwaltung mit Notiz; nach dem Anlegen schreibt SOFA sie in die Aufgabe.
-            const note = [composeText(c).block, message].filter(Boolean).join(" ");
-            showFlash(`Mock: öffnet ${composeTo(c)} in einem neuen Tab, Notiz „${note}“`);
-            return;
-        }
         const request = {
             assist: () => [runUrl("/assist"), { user_id: c.userId, item_id: c.scope === "item" ? item.item_id : null, message }],
-            person: () => [runUrl(`/items/${item.item_id}/person-mail`), { message, ...(c.target ? { target: c.target } : {}) }],
             task: () => [runUrl(`/items/${item.item_id}/task-reminder`), { message, task_id: c.taskId }],
         }[c.kind]();
         const { ok, data } = await send(request[0], { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(request[1]) });
         if (!ok) {
-            $("ctr-mail-error").textContent = apiErrorMessage(data, "Nachricht konnte nicht gesendet werden.");
+            const code = data?.detail?.code;
+            $("ctr-mail-error").textContent = data?.detail?.message || MAIL_ERRORS[code] || apiErrorMessage(data, "Nachricht konnte nicht gesendet werden.");
             return;
         }
         $("ctr-mail-dialog").close();
@@ -1088,7 +1075,7 @@
             applyChanged(data);
             render();
         }
-        const what = { assist: "Anfrage", person: "Mail", task: "Erinnerung" }[c.kind];
+        const what = { assist: "Anfrage", task: "Erinnerung" }[c.kind];
         showFlash(`${what} an ${data.to} gesendet${c.kind === "task" ? ", Notiz in der Aufgabe" : ""}${ctx.mock ? " (Mock, keine Mail)" : ""}`);
     }
 

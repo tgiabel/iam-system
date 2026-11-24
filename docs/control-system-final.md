@@ -12,6 +12,11 @@ Stand 24.11.2026. Ergebnis der Review des SOFA-Mocks (`feature/control-system`) 
 - Der Mock zeigt die Form der Payloads. In den Punkten aus Abschnitt 3 ist er noch nicht nachgezogen (Liste in
   Abschnitt 8).
 
+**Abgestimmt am 24.11.2026:** Die SD-API hat dieses Konzept geprüft, der Nutzer hat es mit sieben Korrekturen
+abgenommen. Verbindlich ist der SD-API-Plan **Abschnitt 0** (`/var/www/html/api/docs/control-system-plan.md`), dann
+diese Datei. Die Korrekturen K1–K7 sind unten eingearbeitet. Mit jedem Umsetzungsbranch schreibt die SD-API den
+gelieferten Contract in Abschnitt 9 ihres Plans; für diese Routen gilt dann Abschnitt 9.
+
 **Änderungen am 24.11.2026:**
 
 - Die Ersatzrolle je Position (E2) entfällt. Stattdessen gibt es die **Vertretung** je Lauf mit vollen Rechten
@@ -107,16 +112,21 @@ Jeder Lauf friert beim Erzeugen zwei Rollen ein:
 
 ### 1.6 Kontakt aus der Kontrolle
 
-Drei Arten von Mails löst der Bearbeiter selbst aus, jeweils mit festem Textblock vorne und optional eigenem Text:
+Zwei Arten von Mails löst der Bearbeiter selbst aus, jeweils mit festem Textblock vorne und optional eigenem Text:
 
 - **Mitwirkung:** an genau eine Person, zur Position oder zur ganzen Kontrolle. Zur Auswahl stehen alle Inhaber
   von P und V außer dem Absender. Die Position trägt danach `assist`.
 - **Erinnerung:** an Bearbeiter oder Backlog einer offenen Aufgabe der Position. Der Text steht zugleich als Notiz
   in der Aufgabe, im Namen des Prüfers.
-- **Person bzw. Auslöser anschreiben:** nur an aktive Personen, nie an sich selbst.
 
-Bitte über das bestehende `messaging`-Modul, mit einer gemeinsamen Funktion für alle drei Routen und die
-Eskalation (1.7).
+„Person bzw. Auslöser anschreiben“ entfällt in v1 (K4): Die Mail-Queue kennt kein Reply-To, Antworten kämen nicht
+beim Prüfer an.
+
+Versand über das `messaging`-Modul mit einer gemeinsamen Funktion für beide Routen und die Eskalation (1.7).
+Fehler, die SOFA abfängt:
+
+- `503 mail_disabled`: Der Versand ist abgeschaltet (`CONTROL_MAILS_ENABLED`).
+- `422 recipient_no_mailbox`: Der Empfänger einer Mitwirkung hat kein eindeutiges Postfach.
 
 ### 1.7 Benachrichtigung und Eskalation
 
@@ -126,14 +136,14 @@ Eskalation (1.7).
   - als V, die nicht zugleich P ist, nur überfällige, nicht abgeschlossene Läufe.
 - **Eskalationsmail:** Ist ein Lauf überfällig (`due_at` vorbei, nicht abgeschlossen), geht **einmal** eine Mail an
   alle Inhaber von V.
-  - Gesammelt je Person und Tag: „n Kontrollen überfällig“ mit Links.
+  - Gesammelt je Person und Schedulerdurchlauf (K5): „n Kontrollen überfällig“ mit Links.
   - Ohne V gibt es keine Mail. P sieht die Überfälligkeit am Zähler und an der Kachel.
 - Weitere automatische Mails gibt es in v1 nicht, also keine Mail bei Erzeugung und keine Erinnerung vor der
   Fälligkeit. Sonst bekäme z. B. die Akademieleitung zum Quartalsbeginn 16 Mails auf einmal.
 
 ### 1.8 Konfiguration
 
-- Je **Rolle** und je **System**: Prüferrolle und Turnus (`QUARTERLY`, `SEMIANNUAL`, `ANNUAL`, `NONE`), bei
+- Je **Rolle** und je **System**: Prüferrolle und Turnus (`MONTHLY`, `QUARTERLY`, `SEMIANNUAL`, `ANNUAL`, `NONE`), bei
   Systemen dazu der Listenlieferant.
   - `NONE` heißt: bewusst keine Kontrolle, also keine Lücke.
   - `NULL` heißt: nicht konfiguriert, also eine Lücke.
@@ -202,15 +212,18 @@ Neu:
 
   | Feld | Werte |
   |---|---|
-  | `action` | `GRANT` (Ressource fehlt), `REVOKE` (entfernte Ressource noch da) |
-  | `state` | `OPEN` (Aufgabe offen, Nachzug läuft), `SKIPPED` (Neubewertung würde überspringen, `skip_reason` wie dort), `MISSING` (sonst) |
-  | `task` | offene Aufgabe zur Ressource mit `current` wie 13.1, sonst `null` |
+  | `action` | `GRANT` (Ressource fehlt; Planaktionen `assign`, `reassign`, `reactivate`), `REVOKE` (entfernte Ressource noch da; `revoke`, `abort`) |
+  | `state` | `MISSING` oder `SKIPPED` (nur mit `skip_reason = in_process`: die Ressource hängt in einem offenen Prozess) (K1) |
+  | `task` | die Aufgabe, die der Plan nennt (Aufgabe des Übersprungs bzw. offene Gegenaufgabe), sonst `null` |
+
+  Personen, die die Neubewertung als Ganzes überspringt (Rolle beantragt, Entzug geplant, Offboarding entsperrt),
+  haben keine Drift und keinen Befund. Ein laufender Nachzug (Ressource `REQUESTED`) ist keine Drift.
 
 - Der Befund `PACKAGE_NOT_APPLIED` steht an einer Zuweisung, sobald ein Eintrag `MISSING` ist und kein anderer
   Befund vorliegt. Der Katalog bleibt `REEVALUATE`, `APPLIED_SINCE` (Status fest `RESOLVED`) und `OTHER`, ohne
   `CONFIRMED`.
 - Am `CONTENT` steht `drift_summary` je Ressource statt `changes[].reevaluation`:
-  `[{"resource": {…}, "action": "GRANT", "missing": 2, "open": 1, "skipped": 1}]`. Die Liste `changes[]`
+  `[{"resource": {…}, "action": "GRANT", "missing": 2, "skipped": 1}]`. Die Liste `changes[]`
   (`role_resource_logs`) bleibt unverändert.
 - Es entfallen `package_rollout`, die Stände `DONE` und `WITH_ROLE`, `reevaluation` je Änderung und der Hinweis
   „Keine Neubewertung“.
@@ -256,7 +269,7 @@ für die erlaubten Codes je Befund, den festen Status, `CONFIRMED` erlaubt und d
 
 | # | Punkt | Festlegung |
 |---|---|---|
-| P1 | Rechte bei `decisions/bulk` und `bulk-confirm` | je Position wie `PUT …/decision` (P oder V, nicht betroffen); Ergebnis je ID |
+| P1 | Rechte bei `decisions/bulk` | je Position wie `PUT …/decision` (P oder V, nicht betroffen); Ergebnis je ID. Es gibt nur diese eine Route (K6): alle Positionen mit demselben `finding_code`, „kein Befund“ als eigener Wert, sonst `422 mixed_findings`; „Alle gezeigten bestätigen“ ist `bulk` mit `CONFIRMED` |
 | P2 | Rechte zum Zeitpunkt der Aktion | Inhaberschaft von P und V wird bei jeder Aktion geprüft (wie Plan 7). Wer nach dem Einfrieren Inhaber wurde, darf mitbearbeiten, aber nicht bei eigenen Positionen |
 | P3 | `change` an `ASSIGNMENT` | `user_roles` ist je Person und Rolle eindeutig, eine Wiedervergabe ist dieselbe Zeile. Daher über den Zustand: `ADDED` = gehalten (`ACTIVE`/`REQUESTED`/`REVOCATION_REQUESTED`) beim Einfrieren, nicht gehalten zu `period_from`; `REMOVED` = `REVOKED` beim Einfrieren mit Entzug im Zeitraum; sonst `null` |
 | P4 | Ersetzen der Liste | `409 decisions_exist.count` und `replaced[].discarded` zählen Bewertungen **und** Auffälligkeiten ohne Bewertung. Beides geht verloren, und Mitwirkungs-Links führen danach ins Leere |
@@ -323,7 +336,9 @@ Plan 11 ergänzt um alle Felder, die das Konzept einführt:
 
 **Datenmodell:**
 
-- `roles.control_interval enum('QUARTERLY','SEMIANNUAL','ANNUAL','NONE') NULL` kommt neu dazu, wie bei `systems`.
+- `roles.control_interval enum('MONTHLY','QUARTERLY','SEMIANNUAL','ANNUAL','NONE') NULL` kommt neu dazu, wie bei
+  `systems.control_interval` (dort ebenfalls um `MONTHLY` erweitert; Wunsch 24.11.2026). Monatlich heißt
+  kalenderbündig zum Monatsersten.
   Damit entfällt `control_settings.role_control_interval`.
 - Neue Tabelle `control_config_logs`: `log_id`, `at`, `by_user_id`, `subject_key` (`role:<id>`, `system:<id>`,
   `process`, `settings`), `field`, `old_value`, `new_value`.
@@ -332,26 +347,38 @@ Plan 11 ergänzt um alle Felder, die das Konzept einführt:
 **Fälligkeit (Plan 5.1):**
 
 - Rolle: `status = ACTIVE`, `control_role_id` gesetzt, `control_interval` ≠ `NONE`.
-- `NULL` beim Turnus ist eine Lücke (`role_without_interval`).
-- Im Contract-Release erzwingt die API für aktive Rollen einen gesetzten Turnus (`NONE` ist erlaubt) statt einer
-  Prüferrolle.
+- Fehlt Turnus oder Prüferrolle, ist das eine Lücke. Die API erzwingt beides nicht, auch später nicht (K3).
 
-**Routen:**
+**Routen** (Stand nach dem Matrix-Mock vom 24.11.2026, `app/control_config_mock.py`):
 
 - `GET /sofa/controls/config` (`SOFA-PAGE-CTRL`) liefert je Reiter Zeilen:
 
   ```json
-  {"roles": [{"id": 14, "name": "Skill Beschwerde", "type": "SKILL", "status": "ACTIVE",
-              "control_role": {"id": 5, "name": "Akademieleitung", "holders": 1},
-              "deputy_role": {"id": 3, "name": "Führungskraft", "holders": 3},
-              "control_interval": "QUARTERLY", "last_run": {"run_id": 42, "period_to": "…", "status": "OPEN"},
-              "next_run": "2027-01-01", "gaps": []}],
-   "systems": [{"…": "wie roles", "control_list_source": "IT-Betrieb",
-                "account_resource": {"id": 5401, "technical_identifier": "MAIL-ACC"}}],
-   "process": {"control_role": {"…"}, "deputy_role": {"…"}, "next_run": "…", "gaps": []},
-   "settings": {"completion_days": 30, "active_from": "2026-12-01"},
-   "gaps": [{"code": "role_without_control_role", "subject_key": "role:28"}]}
+  {"roles": [{"subject_key": "role:14", "id": 14, "name": "Skill Beschwerde", "type": "SKILL", "assignments": 35,
+              "control_role": {"id": 5, "name": "Akademieleitung", "holders": [{"id": 9001, "name": "Sabine Roth"}]},
+              "deputy_role": {"id": 3, "name": "Führungskraft", "holders": [{"id": 9001, "name": "…"}, …]},
+              "control_interval": "QUARTERLY", "next_run": "2027-01-01", "gaps": []}],
+   "systems": [{"subject_key": "system:101", "id": 101, "name": "Verzeichnisdienst", "short_name": "VZD",
+                "protection": "CRITICAL", "control_role": {…}, "deputy_role": {…}, "control_interval": "QUARTERLY",
+                "control_list_source": "IT-Betrieb", "account_resource": {"id": 5101, "technical_identifier": "VZD-ACC"},
+                "next_run": "2027-01-01", "gaps": []}],
+   "process": {"subject_key": "process", "name": "Entzüge", "control_role": {…}, "deputy_role": {…},
+               "control_interval": "QUARTERLY", "next_run": "…", "gaps": []},
+   "settings": {"completion_days": 30, "active_from": "2026-12-01"}}
   ```
+
+  | Feld | Grund |
+  |---|---|
+  | `holders` als `[{id, name}]` statt Zahl | Die Matrix zeigt die Inhaber als Kreise mit Initialen und die Namen im Tooltip; leer heißt „niemand“ (rot) |
+  | `type` (Rolle), `protection` (Schutzbedarf gesamt) | Gruppierung: Rollen nach Typ, Systeme nach Schutzbedarf |
+  | `short_name` (System), `assignments` (direkte Zuweisungen der Rolle) | Kürzel neben dem Namen, Umfang der Rollenkontrolle |
+  | `deputy_role` | abgeleitet: Prüferrolle der Prüferrolle (3.6), nur lesend |
+  | `next_run` | nächste Periodengrenze, `null` bei Lücke oder `NONE` |
+  | `gaps` je Zeile | Codes `no_control_role`, `control_role_without_holders`, `no_interval`, `no_account_resource` (nur Systeme); bei `NONE` keine. Eine globale `gaps`-Liste braucht SOFA nicht |
+  | `last_run` | entfällt, die Matrix zeigt ihn nicht |
+  | Rechte | Ob bearbeitet werden darf, leitet SOFA aus `SOFA-FN-CTRL-ADMIN` ab; kein Feld nötig |
+
+  Nicht aktive Rollen braucht die Matrix in v1 nicht.
 
 - `PUT /sofa/controls/config` (`SOFA-FN-CTRL-ADMIN`) setzt viele Einträge auf einmal:
 
@@ -368,7 +395,10 @@ Plan 11 ergänzt um alle Felder, die das Konzept einführt:
     `errors: [{subject_key, field, code, message}]`.
   - Höchstens 500 Einträge.
   - Antwort: der neue Stand wie bei `GET`.
-- `GET /sofa/controls/config/logs?subject_key=&offset=&limit=` (`SOFA-PAGE-CTRL`) liefert das Änderungsprotokoll.
+- `GET /sofa/controls/config/logs?subject_key=&offset=&limit=` (`SOFA-PAGE-CTRL`) liefert das Änderungsprotokoll,
+  neueste zuerst: `{"total", "items": [{"at", "by": {id, name}, "subject_key", "subject", "field", "old_value",
+  "new_value"}]}`. `subject` ist der Anzeigename zum Zeitpunkt der Änderung. SOFA fasst Einträge mit gleichem `at`,
+  `by`, `field` und gleichen Werten zu einem zusammen.
 - `PUT /sofa/controls/settings` entfällt; die Einstellungen laufen über `config`.
 
 **Folgen für die Rollen- und Systempflege (Plan 9.8):**
@@ -390,7 +420,7 @@ Plan 11 ergänzt um alle Felder, die das Konzept einführt:
 - Idempotent wie `process_due_controls`. Bei mehreren Scheduler-Instanzen gilt dieselbe Betriebsregel (eine je
   Produktiv-DB).
 - Mailtext: Betreff „Kontrollen überfällig“, fester Text mit Liste (Kontrolle, Prüferrolle, fällig seit) und Link
-  auf `/controls`.
+  auf `/iks`.
 
 ## 4. Routen und Rechte (Gesamtbild)
 
@@ -405,16 +435,14 @@ Alle Routen liegen unter `/sofa/controls`. Der Akteur kommt aus der Sitzung.
 |---|---|---|
 | `GET /runs` (mit `planned`) | P/V, CTRL | BR 1–3, 3.6 |
 | `GET /runs/{id}` (mit `catalog`) | P/V, CTRL | BR 4, 3.2, 3.6 |
-| `GET /runs/{id}/items` (alle auf einmal, bis 20 000) | P/V, CTRL | BR 7, 13, 14 |
+| `GET /runs/{id}/items` (immer alle als `{"items": […]}`, ohne Seitenbildung und Filter, K7) | P/V, CTRL | BR 7, 13, 14 |
 | `GET /runs/{id}/items/{i}/tasks/{t}/logs` | P/V, CTRL | BR 13.6, P7 |
 | `GET /runs/{id}/evidence`, `GET /runs/{id}/upload` | P/V, CTRL, auch abgeschlossen | BR 11 |
 | `PUT`/`DELETE /runs/{id}/items/{i}/decision` | P/V | BR 8, 14.4 |
 | `POST /runs/{id}/decisions/bulk` | P/V (je Position) | BR 13.4, P1 |
-| `POST /runs/{id}/decisions/bulk-confirm` | P/V (je Position); nur Rolle | BR 14.6, P1 |
 | `PUT`/`DELETE /runs/{id}/items/{i}/flag` | P/V | BR 10c, 14.4 |
 | `POST /runs/{id}/assist` | P/V | BR 10, 3.6 |
 | `POST /runs/{id}/items/{i}/task-reminder` (`task_id`) | P/V | BR 10a, 13.7, P5 |
-| `POST /runs/{id}/items/{i}/person-mail` (`target`) | P/V | BR 10b, 13.7 |
 | `POST /runs/{id}/upload`, `GET …/upload` | P/V; nur System | BR 9 |
 | `POST /runs/{id}/complete` | P/V | BR 11 |
 | `POST /runs` | ADMIN | BR 6 |
@@ -423,41 +451,77 @@ Alle Routen liegen unter `/sofa/controls`. Der Akteur kommt aus der Sitzung.
 | `GET /sofa/iks/reports` (Archiv) | CTRL | Plan 9.7 |
 | `GET /sofa/me`: `control_reviewer`, `control_count` | jeder | BR 5, 1.7 |
 | Rollen- und Systemdetail lesend: `control_role`, `control_interval`, `deputy_role`, `control_list_source`, `account_resource` | wie das Detail | Plan 9.8, 3.7 |
-| ~~`GET /inbox`~~, ~~`PUT /settings`~~, Kontrollfelder in Rollen-/Systempflege | entfällt | BR 1, 3.7 |
+| ~~`GET /inbox`~~, ~~`PUT /settings`~~, ~~`bulk-confirm`~~ (K6), ~~`person-mail`~~ (K4), Kontrollfelder in Rollen-/Systempflege | entfällt | BR 1, 3.7 |
 
 `control_count` wird bei jedem Seitenaufruf gelesen. Bitte als eine gruppierte Abfrage über die offenen Läufe der
 Person, nicht je Lauf (Plan 14, Abfragezahl).
 
 ## 5. IKS-Konfiguration (Matrix-Seite, SOFA)
 
-SOFA mockt die Seite vor der Umsetzung. Der Contract steht in 3.7; ändert der Mock etwas daran, kommt es in diese
-Datei.
+Der Mock steht (24.11.2026): `/iks/config?mock=admin`, erreichbar über „Konfiguration“ im Kopf der
+Kontrollseite. Er nutzt den Contract aus 3.7 unverändert.
 
-- **Seite** `/controls/config`, erreichbar aus der Kontrollseite. Lesend mit `SOFA-PAGE-CTRL`, bearbeitbar mit
-  `SOFA-FN-CTRL-ADMIN`.
-- **Reiter:**
-  - Rollen: alle aktiven Rollen, inaktive über einen Filter.
-  - Systeme.
-  - Prozess: eine Zeile.
-  - Einstellungen: Frist, aktiv ab.
-  - Protokoll.
+- **Rechte:** Lesend sieht die Seite, wer `SOFA-PAGE-CTRL` hat. Bearbeiten darf nur `SOFA-FN-CTRL-ADMIN`. Ohne
+  diese Rechte leitet die Seite auf die Kontrollseite um.
+- **Kopf:**
+  - Umschalter Rollen · Systeme · Prozess; ein roter Punkt markiert Reiter mit Lücken.
+  - Suche über Gegenstand, Prüferrolle, Vertretung und Listenlieferant.
+  - Die globalen Einstellungen stehen als Text-Button („Frist 30 T · ab 01.04.2026“) und öffnen einen kleinen
+    Dialog.
+  - Das Änderungsprotokoll öffnet sich über ein Symbol.
+- **Eigenes Raster statt `ui-table`** (Wunsch 24.11.2026):
+  - Jede Gruppe ist eine ruhige Karte: Rollen nach Typ, Systeme nach Schutzbedarf mit einem Punkt in der Farbe der
+    Stufe. Ein feiner Balken im Gruppenkopf zeigt das Verhältnis aktiv, Lücke und ohne Kontrolle.
+  - Oben steht eine schmale, feste Leiste mit den Spaltennamen.
 - **Je Zeile:**
-  - der Gegenstand (Name, Typ);
-  - Prüferrolle (Auswahl) mit Zahl der Inhaber;
-  - Vertretung (abgeleitet, nur lesend) mit Zahl der Inhaber;
-  - Turnus (Auswahl, auch „keine Kontrolle“);
-  - bei Systemen Listenlieferant und Konto-Ressource;
-  - letzter Lauf, nächster Lauf, Lücken als Chips.
-- **Mehrfachauswahl** wie in den Tabellenseiten: Zeilen wählen, dann in der Leiste „Prüferrolle setzen“ bzw.
-  „Turnus setzen“. Beispiel: 16 Skill-Rollen in einem Schritt auf Akademieleitung und Quartal.
-- **Schnellfilter:** Lücken, ohne Inhaber, keine Kontrolle, je Prüferrolle.
-- **Speichern** sammelt die Änderungen und schickt sie als ein `PUT /config`. Fehler stehen an der Zeile.
+  - links der Zustandspunkt: grün aktiv, rot Lücke, Ring für keine Kontrolle;
+  - der Gegenstand, bei Systemen mit Kürzel;
+  - Prüferrolle mit ihren Inhabern als Kreise mit Initialen (Namen im Tooltip). Ein gestrichelter roter Kreis heißt
+    „keine Inhaber“;
+  - Vertretung, kleiner und leiser gesetzt, weil sie abgeleitet ist;
+  - **Takt** aus vier Quartalsstrichen: ●●●● Quartal, ●○●○ Halbjahr, ●○○○ Jahr, leere Striche für keine
+    Kontrolle, rot umrandet für einen fehlenden Turnus. Der nächste Lauf steht im Tooltip;
+  - bei Systemen Liste und Konto-Ressource;
+  - bei Rollen die Zahl der Zuweisungen.
+- **Lücken:** Die Zeile hat eine rote Kante. Die fehlende Angabe ist ein roter, gestrichelter Platzhalter an ihrer
+  Stelle, der Grund steht im Tooltip.
+- **Keine Kontrolle:** Die Zeile ist blass, bleibt aber wählbar.
+- **Filterleiste:** Lücken, Keine Kontrolle und „Prüft“: je Prüferrolle die Zahl ihrer aktiven Gegenstände.
+  - Ein Klick filtert.
+  - Das Überfahren einer Prüferrolle (in der Leiste oder in einer Zeile) hebt alle Zeilen dieser Prüferrolle hervor;
+    der Rest tritt zurück.
+- **Bearbeiten:**
+  - Ein Klick auf Prüferrolle oder Takt öffnet ein Auswahlmenü direkt an der Zelle und speichert sofort.
+  - Mehrere Zeilen: Der Zustandspunkt wird beim Überfahren zum Kästchen, im Gruppenkopf wählt das Kästchen die ganze
+    Gruppe. Eine schwebende Leiste unten setzt Prüferrolle, Takt und bei Systemen den Listenlieferanten. Leere Felder
+    heißen „unverändert“.
+  - Jede Übernahme ist ein `PUT /config`. Eine gesammelte Speichern-Ebene gibt es nicht, wie überall im
+    Kontrollsystem (U8).
+  - Bei Fehlern wird nichts gespeichert, und die Meldung nennt den ersten Gegenstand.
+  - Eine Rolle steht nicht in ihrer eigenen Auswahl der Prüferrollen.
+- **Protokoll:**
+  - neueste Änderung zuerst;
+  - gleiche Änderungen derselben Speicherung sind ein Eintrag („16 Gegenstände“ mit Namen);
+  - Rollen erscheinen mit Namen, der Turnus mit Beschriftung.
 - **Detailseiten** von Rolle und System zeigen Prüferrolle, Vertretung und Turnus nur lesend, mit Link in die
-  Matrix.
+  Matrix (Integration).
+- Code:
+  - Daten und Regeln: `app/control_config_mock.py`;
+  - Modell: `control_config_model.js`;
+  - Seite: `control_config.js`, `control_config.html`, `control_config.css`.
 
 ## 6. Bitte bestätigen oder entscheiden (SD-API)
 
-Diese Punkte aus der Backend-Request-Datei sind noch ohne Antwort. Zu jedem steht der Vorschlag von SOFA:
+Beantwortet am 24.11.2026 (SD-API-Plan 0.2/0.3): A1, A2, A4, A6, A8 wie vorgeschlagen; A3 durch K7, A5 durch K2
+(entfällt), A7 durch K1, A9 zurückgestellt bis zum Matrix-Mock (0.5), A10: 20–23 PT. Offen ist nur noch:
+
+| # | Frage | Vorschlag SOFA |
+|---|---|---|
+| A11 | Matrix-Contract (3.7) nach dem Mock: `holders` als Liste, Felder `type`, `assignments`, `short_name`, `protection`, Zeilen-`gaps`, kein `last_run`, Protokoll mit `subject` | so übernehmen; die Spalten aus 0.5 bleiben, nur das Enum wächst (A12) |
+| A12 | Turnus `MONTHLY` für Rollen und Systeme (Enum von `roles.control_interval` und `systems.control_interval`, Fälligkeit 5.1 und Vorschau `planned` monatlich zum Monatsersten) | ergänzen; additiv, keine Umbenennung |
+| A13 | Zielbild der SOFA-Pfade: Übersicht `/iks`, Matrix `/iks/config`, Kontrollfenster `/iks/<run_id>`. Die Links in den Mails bauen darauf auf: Mitwirkung `<SOFA_URL>/iks/<run_id>?item=<item_id>` bzw. `/iks/<run_id>`, Eskalation `/iks` | Links so bauen; die API-Routen bleiben unter `/sofa/controls` |
+
+Stand vor der Abstimmung:
 
 | # | Frage | Vorschlag SOFA |
 |---|---|---|
@@ -489,24 +553,22 @@ Diese Punkte aus der Backend-Request-Datei sind noch ohne Antwort. Zu jedem steh
 
 Damit nichts liegen bleibt, gilt diese Liste für die Integrationssession:
 
-1. **Mock nachziehen auf dieses Konzept:**
-   - `package_drift` und `drift_summary` statt `package_rollout` (Modell, Leiste, Details, Filter „Paket“);
-   - Katalog aus `run.catalog` statt `CATALOG`/`CONFIRMS`/`fixed` in den drei Modellen;
-   - Paar = eine Position in `summary()` (Abschlussdialog) und in den Kopfzahlen des Mocks;
-   - P4 (Auffälligkeiten beim Ersetzen mitzählen) und P5 (`limit` aus `422`);
-   - Vertretung nach 3.6:
-     - `my_capacity` `DEPUTY`, `deputy_role` am Lauf;
-     - `alt_reviewer_role` je Position, `alt_open`, Chip „Wartet auf Vertretung“, Filter „Vertretung“ und
-       Fortschrittssegment „Bei anderen“ entfallen;
-     - gesperrt sind nur noch eigene Positionen;
-     - Mitwirkung an alle Inhaber von P und V;
-     - Zähler nach 1.7;
-     - Chip „Vertretung“ und `escalated_at` im Panel.
-   - UX-Doku nachziehen: U1, U4, U5 (Chips), U9, U18, U34.
-2. **Matrix-Seite** `/controls/config` als Mock nach Abschnitt 5, vor der Umsetzung.
+1. **Mock nachziehen** – erledigt am 24.11.2026:
+   - Drift nach 3.1 mit K1 (`package_drift`, `drift_summary`; Leiste „Paket bei den Inhabern“, Details, Filter);
+   - Katalog aus `run.catalog`, die Modelle halten nur noch Beschriftungen;
+   - ein Paar ist eine Position (Kopfzahlen, Abschlussdialog);
+   - P4, P5 (`422 too_long` mit `limit`), `503 mail_disabled`, `422 recipient_no_mailbox`;
+   - Vertretung nach 3.6 (`DEPUTY`, `deputy_role`, `no_decider`, Zähler nach 1.7, `escalated_at`);
+   - K4 (keine `person-mail`), K2 (Schnellzugriff ohne Notiz), K6 (nur `decisions/bulk`), K7 (`{"items": […]}`);
+   - UX-Doku nachgezogen.
+   Das Fortschrittssegment „Bei anderen“ bleibt für eigene Positionen, die andere entscheiden.
+2. **Matrix-Seite:** Der Mock steht (Abschnitt 5), der Contract dazu in 3.7 (A11). Für die Integration fehlt nur die
+   Umstellung auf `/api/controls`.
 3. **Proxy** `/api/controls/*` → `/sofa/controls/*`. Dazu das ZIP im BFF aus `/evidence` und `/upload`, mit Spalte
    „Einordnung“ statt „Maßnahme“ bei der Prozesskontrolle.
-4. **Sichtbarkeit** von `/controls` und `/controls/{id}` über `control_reviewer` bzw. `SOFA-PAGE-CTRL`. Den
+4. **Pfade im Zielbild:** Übersicht `/iks`, Matrix `/iks/config`, Kontrollfenster `/iks/{run_id}` (Mock schon dort;
+   ohne `?mock=` führt `/iks` bis zur Ablösung weiter zum IKS-Werkzeug `/reports/iks`). **Sichtbarkeit** über
+   `control_reviewer` bzw. `SOFA-PAGE-CTRL`. Den
    Menüzähler aus `/sofa/me` mit dem bestehenden Badge-Muster der Aufgaben (`data-…-count-badge`) aktualisieren.
    Die Mock-Weiche entfernen; `pages.py` importiert den Mock dann nicht mehr.
 5. **Kennungskorrektur** in der Reihenfolge P10.
