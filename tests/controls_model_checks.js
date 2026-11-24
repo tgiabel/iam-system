@@ -508,7 +508,7 @@ const cdata = {
 // Gruppen in fester Reihenfolge, alphabetisch innerhalb.
 assert.deepEqual(CM.groupRows(CM.rowsOf(cdata, "role"), "role").map(group => [group.label, group.rows.map(row => row.name)]),
     [["Vorlagen", ["Mitarbeiter"]], ["Hauptrollen", ["Akademieleitung"]], ["Skills", ["Skill Abo", "Skill Beschwerde"]], ["Temporäre Rollen", ["Extern"]]]);
-assert.deepEqual(CM.groupRows(CM.rowsOf(cdata, "system"), "system").map(group => group.label), ["Kritisch", "Ohne Schutzbedarf"]);
+assert.deepEqual(CM.groupRows(CM.rowsOf(cdata, "system"), "system").map(group => group.label), ["Kritisch", "Ohne Einstufung"]);
 // Filter und Suche (auch über die Prüferrolle).
 assert.deepEqual(CM.quickCounts(CM.rowsOf(cdata, "role"), { search: "" }), { gaps: 1, off: 1 });
 assert.equal(CM.filterRows(CM.rowsOf(cdata, "role"), { search: "akademielei" }).length, 4);
@@ -520,8 +520,11 @@ assert.deepEqual(CM.buildEntries(new Set(["role:14", "role:15"]), { control_role
     [{ subject_key: "role:14", control_role_id: 5 }, { subject_key: "role:15", control_role_id: 5 }]);
 assert.deepEqual(CM.buildEntries(new Set(["process"]), { control_interval: "ANNUAL" }, "process"), []);
 assert.deepEqual(CM.buildEntries(new Set(["system:101"]), { control_list_source: " IT " }, "system"), [{ subject_key: "system:101", control_list_source: "IT" }]);
-assert.equal(CM.logValue({ field: "control_role_id" }, 5, cdata), "Akademieleitung");
-assert.equal(CM.logValue({ field: "control_interval" }, "NONE", cdata), "keine");
+// Rollen im Protokoll mit dem gespeicherten Namen (M4), nicht über die Matrixzeilen.
+const roleLog = { field: "control_role_id", old_value: 99, old_label: null, new_value: 5, new_label: "Akademieleitung" };
+assert.deepEqual([CM.logValue(roleLog, "old"), CM.logValue(roleLog, "new")], ["#99", "Akademieleitung"]);
+assert.equal(CM.logValue({ field: "control_role_id", old_value: null, old_label: null }, "old"), "–");
+assert.equal(CM.logValue({ field: "control_interval", new_value: "NONE" }, "new"), "keine");
 console.log("control_config_model ok");
 const clog = (subject, extra = {}) => ({ at: "2026-11-24T10:17:00+01:00", by: { id: 9006, name: "Kai Seidel" }, subject, field: "control_interval", old_value: "QUARTERLY", new_value: "SEMIANNUAL", ...extra });
 assert.deepEqual(CM.groupLogs([clog("Skill A"), clog("Skill B"), clog("Skill C", { old_value: "ANNUAL" }), clog("Einstellungen", { field: "completion_days" })])

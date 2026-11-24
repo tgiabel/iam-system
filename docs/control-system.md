@@ -57,10 +57,12 @@ Was in der Review zu prüfen ist:
 
 ### U1 Eigene Seite statt Aufgabenseite
 
-- „Kontrollen“ ist ein eigener Hauptmenüpunkt neben „Aufgaben“, mit Zähler. Er steht nicht auf der Aufgabenseite,
-  denn die ist voll genug. Er steht auch nicht im Admin-Menü, weil das nur mit `SOFA-PAGE-USER/SYS/ROLE/COMPUTER`
-  erscheint und die Prüfer (Leitungen, Teamleitungen, Betriebsrat) diese Rechte nicht haben.
-- Sichtbar ist der Menüpunkt für Inhaber einer Prüferrolle oder einer Vertretung (Prüfer der Prüferrolle, finales
+- Die Seite ist **kein eigener Hauptmenüpunkt**, sondern liegt unter **Admin › Kontrollsystem** (Nutzer 24.11.2026,
+  ersetzt den Hauptmenüpunkt „Kontrollen“ vom 18.11.). Sie steht nicht auf der Aufgabenseite, denn die ist voll genug.
+- Das Admin-Menü erscheint deshalb auch für Prüfer ohne `SOFA-PAGE-USER/SYS/ROLE/COMPUTER` (Leitungen,
+  Teamleitungen, Betriebsrat); bei ihnen steht dort nur „Kontrollsystem“. Der Zähler sitzt am Admin-Menü und am
+  Eintrag.
+- Sichtbar ist der Eintrag für Inhaber einer Prüferrolle oder einer Vertretung (Prüfer der Prüferrolle, finales
   Konzept 3.6) und für `SOFA-PAGE-CTRL`. Ein Seitenrecht für Prüfer gibt es nicht; die Prüferrolle ist das Recht (Kern des Modells).
 - Folge für Befund B3: Leitungen brauchen **kein** `SOFA-PAGE-TODO`. Damit sehen sie auch keine Aufgaben ohne
   Backlog.
@@ -824,8 +826,8 @@ was je Runde neu ist. Die SD-API-Session arbeitet diese Datei in ihren Plan ein 
 - Die Seite spricht `/api/controls-mock/*`. Für den Echtbetrieb ändert sich nur das Präfix (`/api/controls/*` als
   Proxy auf `/sofa/controls/*`).
 - Der manuelle Auslöser wirkt prozesslokal.
-- Ohne `?mock=` leitet `/iks` auf das Dashboard um, bis die SD-API liefert. Den Menüpunkt gibt es bis dahin
-  nur auf der Mock-Seite.
+- Ohne `?mock=` leitet `/iks` zum IKS-Werkzeug `/reports/iks` um, bis die SD-API liefert. Auf den Mock-Seiten führt
+  Admin › Kontrollsystem zur Mock-Übersicht (mit Zähler), sonst wie bisher über `SOFA-TOOL-IKS` zum Werkzeug.
 
 ## Ablösung des Provisoriums (SOFA)
 
@@ -839,9 +841,9 @@ Nach dem Parallelzyklus (SD-API C1, SOFA S2):
 - `templates/tools/iks_tool.html`, `static/js/tools/iks.js`, `static/css/iks.css`, `tests/test_iks.py`.
 - Routen `/iks`, `/reports/iks`, `/api/iks/catalog`, `/api/iks/reports` (die Exporte ziehen ins Archiv),
   `IKS_REPORT_PERMISSIONS`, `api_client`-Methoden für Catalog und Report-Erzeugung.
-- Eintrag `iks` in `workspace_catalog.py`, „Kontrollsystem“ im Admin-Menü (`base.html`, Desktop und Mobil),
-  `SOFA-TOOL-IKS` in `base.js` (`getRequiredPageForPath`, `markActiveNavigation`), `iks` in
-  `LEGACY_REPORT_SLUGS`.
+- Eintrag `iks` in `workspace_catalog.py`, die Bedingung `SOFA-TOOL-IKS` am Eintrag „Kontrollsystem“ im Admin-Menü
+  (`base.html`, Desktop und Mobil; der Eintrag selbst bleibt und führt zur neuen Seite), `SOFA-TOOL-IKS` in `base.js`
+  (`getRequiredPageForPath`), `iks` in `LEGACY_REPORT_SLUGS`.
 - `docs/iks-access-review.md` wird historisch; das Archiv beschreibt Etappe 2.
 - Mock-Weiche: Umleitung ohne `?mock=` und Menüpunkt nur auf der Mock-Seite. An ihre Stelle tritt die
   Sichtbarkeit aus `/sofa/me`.

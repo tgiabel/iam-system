@@ -21,7 +21,7 @@
         ["TEMPLATE", "Vorlagen"], ["PRIMARY", "Hauptrollen"], ["TEAM", "Teamrollen"], ["SKILL", "Skills"],
         ["FUNCTION", "Funktionsrollen"], ["TEMPORARY", "Temporäre Rollen"],
     ];
-    const SYSTEM_GROUPS = [["CRITICAL", "Kritisch"], ["ELEVATED", "Erhöht"], ["LOW", "Gering"], ["", "Ohne Schutzbedarf"]];
+    const SYSTEM_GROUPS = [["CRITICAL", "Kritisch"], ["ELEVATED", "Erhöht"], ["LOW", "Gering"], ["", "Ohne Einstufung"]];
     const GAPS = {
         no_control_role: "Keine Prüferrolle",
         control_role_without_holders: "Prüferrolle ohne Inhaber",
@@ -139,10 +139,12 @@
         return [...selectedKeys].map(subject_key => ({ subject_key, ...fields }));
     }
 
-    // Wert eines Protokolleintrags lesbar: Rollen mit Namen, Turnus mit Beschriftung, Datum deutsch.
-    function logValue(entry, value, data) {
+    // Wert eines Protokolleintrags lesbar (side „old“ | „new“): Rollen mit dem Namen aus dem Protokoll
+    // (old_label/new_label, M4), Turnus mit Beschriftung, Datum deutsch.
+    function logValue(entry, side) {
+        const value = entry[`${side}_value`];
         if (value === null || value === undefined || value === "") return "–";
-        if (entry.field === "control_role_id") return (data?.roles || []).find(role => role.id === value)?.name || `#${value}`;
+        if (entry.field === "control_role_id") return entry[`${side}_label`] || `#${value}`;
         if (entry.field === "control_interval") return INTERVALS[value] || value;
         if (entry.field === "active_from") return german(value);
         if (entry.field === "completion_days") return `${value} Tage`;

@@ -858,6 +858,41 @@ class ControlConfigMockTests(unittest.TestCase):
         logs = config_mock.get_logs("admin")["items"]
         self.assertEqual(len(logs), 6)
         self.assertEqual((logs[0]["subject"], logs[0]["field"], logs[0]["new_value"]), ("Einstellungen", "completion_days", 21))
+        council_role = next(log for log in logs if log["subject_key"] == "role:33" and log["field"] == "control_role_id")
+        self.assertEqual((council_role["old_label"], council_role["new_label"]), (None, "Führungskraft"), "M4")
+        self.assertNotIn("new_label", logs[0])
+
+    def test_matrix_fields_after_review(self):
+        """Praezisierungen M1, M3, M6 aus SD-API-Plan 0.5."""
+        data = config_mock.get_config("admin")
+        lead = self.row(data, "role:3")
+        self.assertEqual(lead["assignments"], 0, "M1: Fuehrungskraft nur geerbt, keine direkten Zuweisungen")
+        self.assertEqual([person["name"] for person in self.row(data, "role:14")["deputy_role"]["holders"]],
+                         ["Martin Krause", "Petra Lindner", "Sabine Roth"], "M3: nach Name")
+        self.assertIsNone(self.row(data, "system:107")["protection"], "M6: ohne Einstufung")
+
+    def test_next_run_like_planned(self):
+        """M2: naechste Periodengrenze nach heute, nicht vor active_from; null ohne active_from."""
+        today = mock.berlin_now().date()
+        current = self.row(config_mock.get_config("admin"), "role:14")["next_run"]
+        self.assertEqual(current, mock._add_months(mock._quarter_start(today), 3).isoformat())
+        later = mock._add_months(mock._quarter_start(today), 9).isoformat()
+        data = config_mock.put_config("admin", {"entries": [{"subject_key": "settings", "active_from": later}]})
+        self.assertEqual(self.row(data, "role:14")["next_run"], later)
+        self.assertEqual(self.row(data, "process")["next_run"], later)
+        data = config_mock.put_config("admin", {"entries": [{"subject_key": "settings", "active_from": None}]})
+        self.assertEqual({row["next_run"] for row in data["roles"] + data["systems"] + [data["process"]]}, {None})
+
+    def test_process_interval_not_allowed(self):
+        """M5: Turnus der Prozesskontrolle ist fest, PUT mit control_interval wird abgelehnt."""
+        with self.assertRaises(mock.MockError) as invalid:
+            config_mock.put_config("admin", {"entries": [{"subject_key": "process", "control_role_id": 3,
+                                                          "control_interval": "ANNUAL"}]})
+        self.assertEqual(invalid.exception.code, "config_invalid")
+        self.assertEqual([(e["field"], e["code"]) for e in invalid.exception.extra["errors"]],
+                         [("control_interval", "field_not_allowed")])
+        self.assertEqual(self.row(config_mock.get_config("admin"), "process")["control_role"]["id"],
+                         mock.PROCESS_CONTROL_ROLE, "alles oder nichts")
 
 
 class ControlsPageTests(unittest.TestCase):
@@ -875,8 +910,21 @@ class ControlsPageTests(unittest.TestCase):
         page = json.loads(html.split('id="controls-page-data">', 1)[1].split("</script>", 1)[0])
         self.assertEqual(page["mock"], "admin")
         self.assertTrue(page["can_admin"])
-        self.assertIn('data-nav-target="controls"', html)
-        self.assertIn('href="/iks?mock=admin"', html)
+        self.assertNotIn('data-nav-target="controls"', html, "kein eigener Punkt in der Hauptleiste")
+        admin = html.split('id="admin-subnav"', 1)[1].split("</div>", 1)[0]
+        self.assertIn('href="/iks?mock=admin" role="menuitem" class="subnav-item" data-nav-target="iks"', admin,
+                      "erreichbar unter Admin > Kontrollsystem")
+
+    def test_reviewer_without_admin_pages_sees_admin_menu(self):
+        """Pruefer ohne Admin-Seiten erreichen die Kontrollen ueber Admin > Kontrollsystem, mit Zaehler."""
+        client = TestClient(app)
+        sign_in(self, client)
+        with patch.dict(os.environ, {"APP_ENV": "development"}):
+            html = client.get("/iks", params={"mock": "akademie"}).text
+        self.assertIn('id="nav-admin"', html)
+        count = mock.action_count("akademie")
+        self.assertGreater(count, 0)
+        self.assertIn(f'<span class="nav-badge" data-controls-count-badge>{count}</span>', html)
 
     def test_control_window_only_as_mock(self):
         with patch.dict(os.environ, {"APP_ENV": "production"}):
@@ -898,7 +946,9 @@ class ControlsPageTests(unittest.TestCase):
         self.assertIn('id="control-config-data"', html)
 
     def test_no_menu_entry_elsewhere(self):
-        self.assertNotIn('data-nav-target="controls"', self.client.get("/").text)
+        html = self.client.get("/").text
+        self.assertNotIn('data-nav-target="controls"', html)
+        self.assertNotIn("data-controls-count-badge", html)
 
 
 if __name__ == "__main__":

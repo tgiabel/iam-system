@@ -347,7 +347,7 @@
             return `<li>
                 <div class="ccf-log-head"><strong>${esc(title)}</strong><span>${esc(M.german(entry.at))} ${esc(String(entry.at).slice(11, 16))}</span></div>
                 ${many ? `<div class="ccf-log-subjects">${esc(entry.subjects.join(", "))}</div>` : ""}
-                <div>${esc(M.FIELD_LABELS[entry.field] || entry.field)}: <span class="ccf-soft">${esc(M.logValue(entry, entry.old_value, state.data))}</span> → ${esc(M.logValue(entry, entry.new_value, state.data))}</div>
+                <div>${esc(M.FIELD_LABELS[entry.field] || entry.field)}: <span class="ccf-soft">${esc(M.logValue(entry, "old"))}</span> → ${esc(M.logValue(entry, "new"))}</div>
                 <div class="ccf-soft">${esc(entry.by?.name || "")}</div>
             </li>`;
         }).join("")}</ol>`;
@@ -400,7 +400,8 @@
         if (value === "interval") {
             if (!row?.control_interval) return esc(M.GAPS.no_interval);
             if (row.control_interval === "NONE") return "Keine Kontrolle";
-            return row.next_run ? `Nächster Lauf ${esc(M.german(row.next_run))}` : "";
+            if (row.next_run) return `Nächster Lauf ${esc(M.german(row.next_run))}`;
+            return state.data?.settings?.active_from ? "" : "Kontrollen nicht aktiv";
         }
         if (value.startsWith("group:")) {
             const group = M.groupRows(M.filterRows(rows(), state.view), state.view.type).find(entry => entry.id === value.slice(6));

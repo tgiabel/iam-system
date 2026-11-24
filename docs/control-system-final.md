@@ -130,7 +130,7 @@ Fehler, die SOFA abfängt:
 
 ### 1.7 Benachrichtigung und Eskalation
 
-- **Zähler** am Menüpunkt „Kontrollen“ über `GET /sofa/me` (`control_count`):
+- **Zähler** am Admin-Menü und am Eintrag „Kontrollsystem“ über `GET /sofa/me` (`control_count`):
   - als P die Läufe, in denen die Person jetzt handeln kann (entscheidbare Pflichtpositionen oder ausstehender
     Upload);
   - als V, die nicht zugleich P ist, nur überfällige, nicht abgeschlossene Läufe.
@@ -341,7 +341,7 @@ Plan 11 ergänzt um alle Felder, die das Konzept einführt:
   kalenderbündig zum Monatsersten.
   Damit entfällt `control_settings.role_control_interval`.
 - Neue Tabelle `control_config_logs`: `log_id`, `at`, `by_user_id`, `subject_key` (`role:<id>`, `system:<id>`,
-  `process`, `settings`), `field`, `old_value`, `new_value`.
+  `process`, `settings`), `subject_name`, `field`, `old_value`, `new_value`.
   - Grund: Wer was prüft, ist IKS-relevant. Rollenstammdaten werden heute nicht protokolliert (B10).
 
 **Fälligkeit (Plan 5.1):**
@@ -349,7 +349,8 @@ Plan 11 ergänzt um alle Felder, die das Konzept einführt:
 - Rolle: `status = ACTIVE`, `control_role_id` gesetzt, `control_interval` ≠ `NONE`.
 - Fehlt Turnus oder Prüferrolle, ist das eine Lücke. Die API erzwingt beides nicht, auch später nicht (K3).
 
-**Routen** (Stand nach dem Matrix-Mock vom 24.11.2026, `app/control_config_mock.py`):
+**Routen** (Stand nach dem Matrix-Mock vom 24.11.2026, `app/control_config_mock.py`, mit den Präzisierungen M1–M6
+aus SD-API-Plan 0.5):
 
 - `GET /sofa/controls/config` (`SOFA-PAGE-CTRL`) liefert je Reiter Zeilen:
 
@@ -369,11 +370,12 @@ Plan 11 ergänzt um alle Felder, die das Konzept einführt:
 
   | Feld | Grund |
   |---|---|
-  | `holders` als `[{id, name}]` statt Zahl | Die Matrix zeigt die Inhaber als Kreise mit Initialen und die Namen im Tooltip; leer heißt „niemand“ (rot) |
-  | `type` (Rolle), `protection` (Schutzbedarf gesamt) | Gruppierung: Rollen nach Typ, Systeme nach Schutzbedarf |
-  | `short_name` (System), `assignments` (direkte Zuweisungen der Rolle) | Kürzel neben dem Namen, Umfang der Rollenkontrolle |
+  | `holders` als `[{id, name}]` statt Zahl | Effektive Inhaber (E1), nur aktive Personen, nach Name sortiert wie `reviewer_role.holders` im Laufdetail (M3). Die Matrix zeigt sie als Kreise mit Initialen und die Namen im Tooltip; leer heißt „niemand“ (rot) |
+  | `type` (Rolle), `protection` (System) | Gruppierung: Rollen nach Typ, Systeme nach Schutzbedarf. `protection` ist `protection_need.overall`, `null` heißt ohne Einstufung (eigene Gruppe „Ohne Einstufung“, M6) |
+  | `short_name` (System) | Kürzel neben dem Namen |
+  | `assignments` (Rolle) | Umfang der Rollenkontrolle: direkte Zuweisungen mit Status `ACTIVE`, `REQUESTED` oder `REVOCATION_REQUESTED`, also die `ASSIGNMENT`-Positionen ohne `REVOKED` (M1) |
   | `deputy_role` | abgeleitet: Prüferrolle der Prüferrolle (3.6), nur lesend |
-  | `next_run` | nächste Periodengrenze, `null` bei Lücke oder `NONE` |
+  | `next_run` | dieselbe Fälligkeitslogik wie `planned` (BR 2): nächste Periodengrenze nach heute, nicht vor `active_from`. `null` bei einer Lücke, bei `NONE` und solange `active_from` `null` ist (M2); die Matrix zeigt dann „Kontrollen nicht aktiv“ im Tooltip des Takts |
   | `gaps` je Zeile | Codes `no_control_role`, `control_role_without_holders`, `no_interval`, `no_account_resource` (nur Systeme); bei `NONE` keine. Eine globale `gaps`-Liste braucht SOFA nicht |
   | `last_run` | entfällt, die Matrix zeigt ihn nicht |
   | Rechte | Ob bearbeitet werden darf, leitet SOFA aus `SOFA-FN-CTRL-ADMIN` ab; kein Feld nötig |
@@ -391,14 +393,19 @@ Plan 11 ergänzt um alle Felder, die das Konzept einführt:
   - Es werden nur die genannten Felder geändert.
   - Die Validierung folgt Plan 4.1: Die Prüferrolle ist aktiv und nicht die Rolle selbst; inhaberlose Rollen sind
     erlaubt und erscheinen als Lücke.
+  - Der Turnus der Prozesskontrolle ist fest ein Quartal: `control_interval` für `process` ergibt einen Fehler mit
+    `code = field_not_allowed` (M5). Die Matrix bietet ihn dort nicht an.
   - **Alles oder nichts:** Bei Fehlern wird nichts geschrieben, Antwort `422 config_invalid` mit
     `errors: [{subject_key, field, code, message}]`.
   - Höchstens 500 Einträge.
   - Antwort: der neue Stand wie bei `GET`.
 - `GET /sofa/controls/config/logs?subject_key=&offset=&limit=` (`SOFA-PAGE-CTRL`) liefert das Änderungsprotokoll,
   neueste zuerst: `{"total", "items": [{"at", "by": {id, name}, "subject_key", "subject", "field", "old_value",
-  "new_value"}]}`. `subject` ist der Anzeigename zum Zeitpunkt der Änderung. SOFA fasst Einträge mit gleichem `at`,
-  `by`, `field` und gleichen Werten zu einem zusammen.
+  "new_value"}]}`. `subject` ist der Anzeigename zum Zeitpunkt der Änderung (Spalte `subject_name`). Bei
+  `field = control_role_id` kommen `old_label` und `new_label` dazu (Rollenname beim Schreiben, sonst `null`, M4);
+  SOFA zeigt diese statt einer eigenen Auflösung über die Matrixzeilen, die inaktive Rollen nicht enthalten. Den
+  Turnus beschriftet SOFA selbst. SOFA fasst Einträge mit gleichem `at`, `by`, `field` und gleichen Werten zu einem
+  zusammen.
 - `PUT /sofa/controls/settings` entfällt; die Einstellungen laufen über `config`.
 
 **Folgen für die Rollen- und Systempflege (Plan 9.8):**
@@ -502,7 +509,7 @@ Kontrollseite. Er nutzt den Contract aus 3.7 unverändert.
 - **Protokoll:**
   - neueste Änderung zuerst;
   - gleiche Änderungen derselben Speicherung sind ein Eintrag („16 Gegenstände“ mit Namen);
-  - Rollen erscheinen mit Namen, der Turnus mit Beschriftung.
+  - Rollen erscheinen mit dem Namen aus dem Protokoll (`old_label`/`new_label`), der Turnus mit Beschriftung.
 - **Detailseiten** von Rolle und System zeigen Prüferrolle, Vertretung und Turnus nur lesend, mit Link in die
   Matrix (Integration).
 - Code:
@@ -567,9 +574,11 @@ Damit nichts liegen bleibt, gilt diese Liste für die Integrationssession:
 3. **Proxy** `/api/controls/*` → `/sofa/controls/*`. Dazu das ZIP im BFF aus `/evidence` und `/upload`, mit Spalte
    „Einordnung“ statt „Maßnahme“ bei der Prozesskontrolle.
 4. **Pfade im Zielbild:** Übersicht `/iks`, Matrix `/iks/config`, Kontrollfenster `/iks/{run_id}` (Mock schon dort;
-   ohne `?mock=` führt `/iks` bis zur Ablösung weiter zum IKS-Werkzeug `/reports/iks`). **Sichtbarkeit** über
-   `control_reviewer` bzw. `SOFA-PAGE-CTRL`. Den
-   Menüzähler aus `/sofa/me` mit dem bestehenden Badge-Muster der Aufgaben (`data-…-count-badge`) aktualisieren.
+   ohne `?mock=` führt `/iks` bis zur Ablösung weiter zum IKS-Werkzeug `/reports/iks`). **Einstieg** ist kein
+   eigener Hauptmenüpunkt, sondern Admin › Kontrollsystem (Nutzer 24.11.2026, im Mock umgesetzt). **Sichtbarkeit**
+   des Eintrags über `control_reviewer` bzw. `SOFA-PAGE-CTRL`; das Admin-Menü erscheint dafür auch ohne die übrigen
+   Admin-Seitenrechte. Den Zähler aus `/sofa/me` am Admin-Menü und am Eintrag zeigen (`data-controls-count-badge`,
+   Badge-Muster der Aufgaben).
    Die Mock-Weiche entfernen; `pages.py` importiert den Mock dann nicht mehr.
 5. **Kennungskorrektur** in der Reihenfolge P10.
 6. **Zeitleiste vereinheitlichen:** `control_run.css` hat zwei eigene Zeitleisten (`.ctr-timeline`, `.ctr-tl-*`).

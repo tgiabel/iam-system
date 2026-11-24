@@ -214,6 +214,11 @@ def _person(user_id: int) -> dict:
     return {"id": user_id, "name": PERSONS[user_id]}
 
 
+def sorted_people(people) -> list[dict]:
+    """Personenlisten nach Name (holders im Laufdetail und in der Matrix, M3)."""
+    return sorted(people, key=lambda person: (person["name"].casefold(), person["id"]))
+
+
 def _subjects() -> list[dict]:
     subjects = [
         {"control_type": "ROLE", "key": f"role:{role_id}", "subject": {"kind": "role", "id": role_id, "name": name},
@@ -732,7 +737,7 @@ def _head(run: dict, persona: dict, now: datetime) -> dict:
 
 
 def _role_with_holders(role_id: int, exclude: tuple = ()) -> dict:
-    holders = [_person(user) for user in HOLDERS.get(role_id, ()) if user not in exclude]
+    holders = sorted_people(_person(user) for user in HOLDERS.get(role_id, ()) if user not in exclude)
     return {"id": role_id, "name": ROLE_NAMES[role_id], "holders": holders}
 
 

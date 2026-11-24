@@ -3,7 +3,7 @@ Rolle, System und Prozesskontrolle, globale Einstellungen, Aenderungsprotokoll.
 
 Der Zustand lebt im Serverprozess (Neustart setzt zurueck). Er wirkt nicht auf die Laeufe der Uebersicht.
 """
-from datetime import date
+from datetime import date, timedelta
 
 from app import control_role_mock as role_mock
 from app import control_system_mock as base
@@ -15,9 +15,9 @@ ENTRIES_MAX = 500
 # Ergaenzt base.HOLDERS fuer Rollen, die man in der Matrix zusaetzlich als Pruefer waehlen kann.
 _EXTRA_HOLDERS = {13: (9004, 9005), 30: (9006, 9009), 31: (9011,), 8: (9007, 9008)}
 
-# Schutzbedarf (overall) und Kuerzel je System; 108 ist bewusst ohne Kontrolle.
+# Schutzbedarf (protection_need.overall, M6) je System; 107 ohne Einstufung (null), 108 bewusst ohne Kontrolle.
 _PROTECTION = {101: "CRITICAL", 102: "CRITICAL", 103: "ELEVATED", 104: "ELEVATED", 105: "LOW", 106: "ELEVATED",
-               107: "CRITICAL", 108: "LOW"}
+               108: "LOW"}
 _EXTRA_SYSTEMS = ((108, "Intranet", "INT-ACC", 35, "NONE"),)
 
 _STATE: dict = {}
@@ -27,7 +27,10 @@ def _initial() -> dict:
     roles = {}
     for role_id, name, control_role, size in base.ROLES:
         interval = base.ROLE_INTERVAL if control_role else None
-        roles[role_id] = {"id": role_id, "name": name, "type": role_mock.role_type(role_id), "assignments": size,
+        # M1: direkte Zuweisungen ACTIVE/REQUESTED/REVOCATION_REQUESTED; feste Besetzungen wie in der Rollenkontrolle.
+        direct = role_mock.DIRECT.get(role_id)
+        roles[role_id] = {"id": role_id, "name": name, "type": role_mock.role_type(role_id),
+                          "assignments": len(direct) if direct is not None else size,
                           "control_role_id": control_role, "control_interval": interval}
     roles[34]["control_interval"] = "NONE"  # Extern: bewusst ohne Kontrolle
     roles[32]["control_interval"] = "SEMIANNUAL"  # Homeoffice
@@ -57,8 +60,9 @@ def reset() -> None:
 
 
 def _holders(role_id: int | None) -> list[dict]:
+    """M3: effektive, aktive Inhaber, nach Name sortiert (wie reviewer_role.holders im Laufdetail)."""
     ids = base.HOLDERS.get(role_id) or _EXTRA_HOLDERS.get(role_id) or ()
-    return [base._person(user_id) for user_id in ids]
+    return base.sorted_people(base._person(user_id) for user_id in ids)
 
 
 def _role_ref(role_id: int | None) -> dict | None:
@@ -67,10 +71,12 @@ def _role_ref(role_id: int | None) -> dict | None:
     return {"id": role_id, "name": _state()["roles"][role_id]["name"], "holders": _holders(role_id)}
 
 
-def _next_run(interval: str | None, today: date) -> str | None:
-    if interval not in base._INTERVAL_MONTHS:
+def _next_run(interval: str | None, today: date, active_from: str | None) -> str | None:
+    """M2: naechste Periodengrenze wie `planned` (nach heute, nicht vor active_from); null ohne active_from."""
+    if interval not in base._INTERVAL_MONTHS or not active_from:
         return None
-    upcoming = base._boundaries(interval, date.fromordinal(today.toordinal() + 1), base._add_months(today, 13))
+    start = max(today + timedelta(days=1), date.fromisoformat(active_from))
+    upcoming = base._boundaries(interval, start, base._add_months(start, 13))
     return upcoming[0].isoformat() if upcoming else None
 
 
@@ -92,7 +98,8 @@ def _row(entry: dict, today: date, kind: str) -> dict:
             gaps.append("no_account_resource")
     row = {**entry, "subject_key": f"{kind}:{entry['id']}" if kind != "process" else "process",
            "control_role": _role_ref(control), "deputy_role": _role_ref(deputy), "gaps": gaps,
-           "next_run": None if gaps or interval == "NONE" else _next_run(interval, today)}
+           "next_run": None if gaps or interval == "NONE"
+           else _next_run(interval, today, _state()["settings"]["active_from"])}
     row.pop("control_role_id")
     return row
 
@@ -127,6 +134,8 @@ def _validate(entry: dict, state: dict) -> tuple[dict | None, dict, list[dict]]:
         target, allowed = state["settings"], ("completion_days", "active_from")
     elif key == "process":
         target, allowed = state["process"], ("control_role_id",)
+        if "control_interval" in entry:  # M5: Turnus der Prozesskontrolle ist fest ein Quartal
+            error("control_interval", "field_not_allowed", "Turnus der Prozesskontrolle ist fest.")
     elif kind in ("role", "system") and raw_id.isdigit() and int(raw_id) in state[f"{kind}s"]:
         target = state[f"{kind}s"][int(raw_id)]
         allowed = ("control_role_id", "control_interval") + (("control_list_source",) if kind == "system" else ())
@@ -184,10 +193,18 @@ def put_config(scenario: str, body: dict) -> dict:
     for key, target, changes in planned:
         for field, value in changes.items():
             if target.get(field) != value:
-                state["logs"].append({"at": at, "by": by, "subject_key": key, "subject": _subject_name(key),
-                                      "field": field, "old_value": target.get(field), "new_value": value})
+                log = {"at": at, "by": by, "subject_key": key, "subject": _subject_name(key),
+                       "field": field, "old_value": target.get(field), "new_value": value}
+                if field == "control_role_id":  # M4: Rollenname beim Schreiben, auch wenn die Rolle spaeter fehlt
+                    log.update(old_label=_role_name(log["old_value"]), new_label=_role_name(value))
+                state["logs"].append(log)
                 target[field] = value
     return get_config(scenario)
+
+
+def _role_name(role_id: int | None) -> str | None:
+    role = _state()["roles"].get(role_id) if role_id else None
+    return role["name"] if role else None
 
 
 def _subject_name(key: str) -> str:

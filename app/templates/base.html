@@ -72,20 +72,15 @@
                             <span class="nav-badge" data-task-count-badge{% if not authz.task_count %} hidden{% endif %}>{{ authz.task_count }}</span>
                         </a>
                     {% endif %}
-                    {% if controls_nav %}
-                        <a href="{{ controls_nav.href }}" class="nav-link" data-nav-target="controls">
-                            Kontrollen
-                            <span class="nav-badge"{% if not controls_nav.count %} hidden{% endif %}>{{ controls_nav.count }}</span>
-                        </a>
-                    {% endif %}
                     <a href="/workspace" class="nav-link" data-nav-target="tools">Workspace</a>
 
                     <!-- Admin dropdown (click-to-toggle) -->
-                    {% if authz.has_admin_access %}
+                    {% if authz.has_admin_access or controls_nav %}
                         <div class="nav-item dropdown" id="nav-admin" data-nav-target="admin">
                             <button id="admin-button" class="nav-button" type="button"
                                     aria-haspopup="true" aria-expanded="false" aria-controls="admin-subnav">
                                 <span>Admin</span>
+                                {% if controls_nav and controls_nav.count %}<span class="nav-badge" data-controls-count-badge>{{ controls_nav.count }}</span>{% endif %}
                                 <span class="nav-caret" aria-hidden="true">▾</span>
                             </button>
                             <div id="admin-subnav" class="subnav" role="menu" aria-label="Admin Menü" aria-hidden="true">
@@ -101,8 +96,8 @@
                                 {% if "SOFA-PAGE-ROLE" in authz.permissions %}
                                     <a href="/roles" role="menuitem" class="subnav-item" data-nav-target="roles"><span class="subnav-item-label">Rollenmanagement</span></a>
                                 {% endif %}
-                                {% if "SOFA-TOOL-IKS" in authz.permissions %}
-                                    <a href="/iks" role="menuitem" class="subnav-item" data-nav-target="iks"><span class="subnav-item-label">Kontrollsystem</span></a>
+                                {% if controls_nav or "SOFA-TOOL-IKS" in authz.permissions %}
+                                    <a href="{{ controls_nav.href if controls_nav else '/iks' }}" role="menuitem" class="subnav-item" data-nav-target="iks"><span class="subnav-item-label">Kontrollsystem</span>{% if controls_nav and controls_nav.count %}<span class="nav-badge" data-controls-count-badge>{{ controls_nav.count }}</span>{% endif %}</a>
                                 {% endif %}
                                 {% if "SOFA-PAGE-CNSL" in authz.permissions %}
                                     <a href="/console" role="menuitem" class="subnav-item" data-nav-target="console"><span class="subnav-item-label">Konsole</span></a>
@@ -172,15 +167,9 @@
                         <span class="nav-badge" data-task-count-badge{% if not authz.task_count %} hidden{% endif %}>{{ authz.task_count }}</span>
                     </a>
                 {% endif %}
-                {% if controls_nav %}
-                    <a href="{{ controls_nav.href }}" class="mobile-nav-link" data-nav-target="controls">
-                        Kontrollen
-                        <span class="nav-badge"{% if not controls_nav.count %} hidden{% endif %}>{{ controls_nav.count }}</span>
-                    </a>
-                {% endif %}
                 <a href="/workspace" class="mobile-nav-link" data-nav-target="tools">Workspace</a>
 
-                {% if authz.has_admin_access %}
+                {% if authz.has_admin_access or controls_nav %}
                     <div class="mobile-nav-group">
                         <span class="mobile-nav-group-title">Admin</span>
                         {% if "SOFA-PAGE-USER" in authz.permissions %}
@@ -195,8 +184,11 @@
                         {% if "SOFA-PAGE-ROLE" in authz.permissions %}
                             <a href="/roles" class="mobile-nav-link" data-nav-target="roles">Rollenmanagement</a>
                         {% endif %}
-                        {% if "SOFA-TOOL-IKS" in authz.permissions %}
-                            <a href="/iks" class="mobile-nav-link" data-nav-target="iks">Kontrollsystem</a>
+                        {% if controls_nav or "SOFA-TOOL-IKS" in authz.permissions %}
+                            <a href="{{ controls_nav.href if controls_nav else '/iks' }}" class="mobile-nav-link" data-nav-target="iks">
+                                Kontrollsystem
+                                {% if controls_nav and controls_nav.count %}<span class="nav-badge" data-controls-count-badge>{{ controls_nav.count }}</span>{% endif %}
+                            </a>
                         {% endif %}
                         {% if "SOFA-PAGE-CNSL" in authz.permissions %}
                             <a href="/console" class="mobile-nav-link" data-nav-target="console">Konsole</a>

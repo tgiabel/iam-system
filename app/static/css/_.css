@@ -619,6 +619,16 @@ body.mobile-nav-open .mobile-nav-toggle {
     display: none;
 }
 
+/* Zähler offener Kontrollen am Admin-Menü und am Eintrag „Kontrollsystem“. */
+.nav-button .nav-badge,
+.subnav .nav-badge {
+    color: #ffffff;
+}
+
+.subnav .nav-badge {
+    margin-left: 0.5rem;
+}
+
 /* dropdown container */
 .nav-item, .profile-dropdown { position: relative; display: inline-flex; align-items: center; }
 
