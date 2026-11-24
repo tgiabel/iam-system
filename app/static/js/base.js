@@ -296,20 +296,50 @@ document.addEventListener("DOMContentLoaded", () => {
         element.setAttribute("aria-disabled", shouldDisable ? "true" : "false");
     }
 
-    function setTaskCountBadge(count) {
-        const safeCount = Math.max(0, Number(count) || 0);
-        if (window.currentAuthz) {
-            window.currentAuthz.task_count = safeCount;
-        }
+    // Zähler (Aufgaben, Kontrollen) kommen nur aus dem Poll über /sofa/me (Sitzungs-Contract 4.2); die Seite rendert
+    // sie aus /users/me als 0. Der letzte Stand aus dem Poll gilt deshalb seitenübergreifend (sessionStorage) und wird
+    // beim Seitenaufbau neu geholt, wenn er älter als COUNTS_MAX_AGE_MS ist.
+    const COUNTS_KEY = "sofaCounts";
+    const COUNTS_MAX_AGE_MS = 60 * 1000;
+
+    function storedCounts() {
         try {
-            window.sessionStorage.setItem("sofaTaskCount", String(safeCount));
+            return JSON.parse(window.sessionStorage.getItem(COUNTS_KEY) || "null");
         } catch (error) {
-            console.debug("Task-Count konnte nicht gespeichert werden.", error);
+            return null;
         }
-        document.querySelectorAll("[data-task-count-badge]").forEach(badge => {
-            badge.textContent = String(safeCount);
-            badge.hidden = safeCount <= 0;
+    }
+
+    function setBadges(selector, count) {
+        document.querySelectorAll(selector).forEach(badge => {
+            badge.textContent = String(count);
+            badge.hidden = count <= 0;
         });
+    }
+
+    function applyCountBadges() {
+        const authz = window.currentAuthz || {};
+        setBadges("[data-task-count-badge]", Math.max(0, Number(authz.task_count) || 0));
+        // Mock-Seiten bringen ihren eigenen Zähler mit.
+        setBadges("[data-controls-count-badge]:not([data-mock])", Math.max(0, Number(authz.control_count) || 0));
+    }
+
+    function rememberCounts(authz) {
+        try {
+            window.sessionStorage.setItem(COUNTS_KEY, JSON.stringify({
+                task_count: Number(authz?.task_count) || 0, control_count: Number(authz?.control_count) || 0, at: Date.now()
+            }));
+        } catch (error) {
+            console.debug("Zähler konnten nicht gespeichert werden.", error);
+        }
+    }
+
+    function setTaskCountBadge(count) {
+        if (window.currentAuthz) {
+            window.currentAuthz.task_count = Math.max(0, Number(count) || 0);
+            rememberCounts(window.currentAuthz);
+        }
+        applyCountBadges();
     }
 
     window.sofaSetTaskCountBadge = setTaskCountBadge;
@@ -321,7 +351,7 @@ document.addEventListener("DOMContentLoaded", () => {
             setAuthzElementState(element, pageAllowed);
         });
 
-        setTaskCountBadge(window.currentAuthz?.task_count);
+        applyCountBadges();
     }
 
     function getRequiredPageForPath(pathname) {
@@ -365,6 +395,7 @@ document.addEventListener("DOMContentLoaded", () => {
         }
         if (data.authz) {
             window.currentAuthz = data.authz;
+            if (data.refreshed) rememberCounts(data.authz);
         }
         if (data.user) {
             window.currentUser = data.user;
@@ -601,18 +632,18 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     });
 
-    try {
-        const storedTaskCount = window.sessionStorage.getItem("sofaTaskCount");
-        if (storedTaskCount !== null && window.currentAuthz) {
-            window.currentAuthz.task_count = Number(storedTaskCount) || 0;
-        }
-    } catch (error) {
-        console.debug("Task-Count konnte nicht gelesen werden.", error);
+    const counts = storedCounts();
+    if (counts && window.currentAuthz) {
+        window.currentAuthz.task_count = Number(counts.task_count) || 0;
+        window.currentAuthz.control_count = Number(counts.control_count) || 0;
     }
 
     markActiveNavigation();
     applyAuthzDomState();
     startAuthzRefresh();
+    if (window.currentAuthz && !(counts && Date.now() - Number(counts.at) < COUNTS_MAX_AGE_MS)) {
+        refreshSessionAuthz();
+    }
 
     // click outside closes menus
     window.addEventListener("click", event => {
