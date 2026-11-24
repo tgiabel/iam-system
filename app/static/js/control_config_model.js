@@ -18,8 +18,7 @@
     const INTERVALS = { MONTHLY: "Monat", QUARTERLY: "Quartal", SEMIANNUAL: "Halbjahr", ANNUAL: "Jahr", NONE: "keine" };
     // Rollen gruppiert nach Typ, Systeme nach Schutzbedarf (kritisch zuerst).
     const ROLE_GROUPS = [
-        ["TEMPLATE", "Vorlagen"], ["PRIMARY", "Hauptrollen"], ["TEAM", "Teamrollen"], ["SKILL", "Skills"],
-        ["FUNCTION", "Funktionsrollen"], ["TEMPORARY", "Temporäre Rollen"],
+        ["TEMPLATE", "Vorlagen"], ["PRIMARY", "Hauptrollen"], ["SECONDARY", "Nebenrollen"], ["SKILL", "Skills"],
     ];
     const SYSTEM_GROUPS = [["CRITICAL", "Kritisch"], ["ELEVATED", "Erhöht"], ["LOW", "Gering"], ["", "Ohne Einstufung"]];
     const GAPS = {

@@ -271,10 +271,10 @@ assert.equal(forRun.subject, "Mitwirkung: Systemkontrolle · Mail & Office");
 assert.equal(forItem.block.includes("greta"), false, "Mitwirkung ohne Daten der Position");
 
 // Aufgaben: Link nur bei sichtbarem Backlog, sonst Erinnerung an Bearbeiter bzw. Backlog.
-const task = (extra = {}) => ({ id: 6120, label: "Zugang entziehen", status: "OPEN", backlog: { identifier: "OFFICE", name: "Office-Team" }, assignee: null, due: "2026-09-27", ...extra });
+const task = (extra = {}) => ({ id: 6120, label: "Ressource entziehen", status: "OPEN", backlog: { identifier: "OFFICE", name: "Office-Team" }, assignee: null, due: "2026-09-27", ...extra });
 assert.equal(R.taskAccess(task(), ["IT"], false), "backlog");
 assert.equal(R.taskAccess(task({ status: "IN_PROGRESS", assignee: { name: "Lars Kühn" } }), ["IT"], false), "assignee");
-assert.equal(R.taskAccess(task({ status: "DONE" }), ["IT"], false), "none");
+assert.equal(R.taskAccess(task({ status: "COMPLETED" }), ["IT"], false), "none");
 assert.equal(R.taskAccess(task(), ["OFFICE"], false), "open");
 assert.equal(R.taskAccess(task(), [], true), "open");
 const reminder = R.compose("task", { run: { display_id: "KTR-1", subject: { name: "X" } }, me, task: task() });
@@ -284,7 +284,7 @@ assert.equal(reminder.block.length + 1 + reminder.limit, 255, "Notiz passt in ta
 // Verlauf in SOFA und Einordnung ohne Bewertung.
 const history = R.sofaHistory({ kind: "ACCOUNT", items: [{ payload: {} }], sofa: {
     status: "REVOCATION_REQUESTED", since: "2024-06-01", revocation_due: "2026-09-27", via_roles: [{ name: "Team Nord" }],
-    granted_by: { id: 1, label: "Zugang einrichten", status: "DONE", completed_at: "2024-06-12T10:00:00+02:00" },
+    granted_by: { id: 1, label: "Ressource vergeben", status: "COMPLETED", completed_at: "2024-06-12T10:00:00+02:00" },
     task: task(), person: { is_active: true } } });
 assert.deepEqual(history.map(event => [event.title, event.date]), [["Eingerichtet", "2024-06-12"], ["Entzug angefragt", "2026-09-27"]]);
 assert.equal(history[0].detail, "über Team Nord");
@@ -301,7 +301,7 @@ console.log("control_run_model ok");
 
 // ---------- Prozesskontrolle ----------
 const P = require("../app/static/js/control_process_model.js");
-const ptask = (extra = {}) => ({ id: 1, due: "2026-08-15", status: "DONE", completed_at: "2026-08-15T10:00:00+02:00",
+const ptask = (extra = {}) => ({ id: 1, due: "2026-08-15", status: "COMPLETED", completed_at: "2026-08-15T10:00:00+02:00",
     late_days: 0, overdue_days: 0, backlog: { identifier: "OFFICE", name: "Office-Team" }, assignee: null, current: null, ...extra });
 const pitem = (id, code, tasks, extra = {}) => ({
     item_id: id, finding_code: code, decision_required: Boolean(code), decision: null, assist: [], flag: null, can_decide: true,
@@ -315,7 +315,7 @@ const prows = P.buildRows([
     pitem(1, null, [ptask(), ptask({ id: 2 })]),
     pitem(2, "LATE", [ptask(), ptask({ id: 2, late_days: 3, completed_at: "2026-08-18T10:00:00+02:00" })]),
     pitem(3, "LATE", [ptask({ late_days: 1 })]),
-    pitem(4, "OPEN_OVERDUE", [ptask({ status: "OPEN", completed_at: null, overdue_days: 12, current: { status: "DONE", completed_at: "2026-10-04" } })]),
+    pitem(4, "OPEN_OVERDUE", [ptask({ status: "OPEN", completed_at: null, overdue_days: 12, current: { status: "COMPLETED", completed_at: "2026-10-04" } })]),
 ]);
 assert.deepEqual(prows.map(P.rowState), ["clean", "open", "open", "open"]);
 assert.deepEqual(P.pips(prows[1]).map(pip => pip.outcome), ["ontime", "late"]);
@@ -369,7 +369,7 @@ console.log("control_process_model ok");
 const logs = [
     { timestamp: "2026-08-01T09:00:00+02:00", action: "CREATED", user_id: null, comment: null, details: null },
     { timestamp: "2026-08-14T09:10:00+02:00", action: "MAIL_SENT", user_id: 9007, user_name: "Lars Kühn", comment: "Mailbeauftragung versendet",
-        details: JSON.stringify({ recipient: "x@example.org", subject: "Zugang entziehen" }) },
+        details: JSON.stringify({ recipient: "x@example.org", subject: "Ressource entziehen" }) },
     { timestamp: "2026-08-15T06:06:00+02:00", action: "BOT_RESPONSE", details: "{\"status\":\"ERROR\"}", comment: "gesperrt" },
     { timestamp: "2026-08-18T10:00:00+02:00", action: "COMPLETED", user_id: 9007, user_name: "Lars Kühn" },
 ];
@@ -404,7 +404,7 @@ const ritems = [
     assignment(5, rperson(7004, "David Ebert"), { self_affected: true, can_decide: false }, { status: "REQUESTED" }),
     assignment(6, rperson(7005, "Eva Franke"), { decision_required: false }, { status: "REVOKED", change: "REMOVED", revoked_at: "2026-08-20T15:20:00+02:00" }),
     assignment(7, rperson(7006, "Finn Göbel"), { decision_required: true, finding_code: "REVOCATION_OVERDUE" },
-        { status: "REVOCATION_REQUESTED", revocation_due: "2026-09-22", task: { id: 61, status: "OPEN", backlog: { name: "Office-Team" }, current: { status: "DONE", completed_at: "2026-10-03" } } }),
+        { status: "REVOCATION_REQUESTED", revocation_due: "2026-09-22", task: { id: 61, status: "OPEN", backlog: { name: "Office-Team" }, current: { status: "COMPLETED", completed_at: "2026-10-03" } } }),
     assignment(8, rperson(7007, "Gina Hahn"), { decision: { value: "CONFIRMED", by: sabine, at: "2026-10-05T09:00:00+02:00" } }),
     rprocess(20, 3, "SKILL_ASSIGNMENT", { id: 9004, name: "Jana Fuchs" }, [{ at: "2026-08-01T09:00:00+02:00", from: null, to: "REQUESTED" }, { at: "2026-08-07T08:00:00+02:00", from: "REQUESTED", to: "ACTIVE" }]),
     rprocess(21, 5, "SKILL_ASSIGNMENT", sabine, [{ at: "2026-09-03T10:05:00+02:00", from: null, to: "REQUESTED" }], { status: "RUNNING" }),
@@ -500,14 +500,14 @@ const crole = (id, name, type, extra = {}) => ({ id, name, type, subject_key: `r
     control_role: { id: 5, name: "Akademieleitung", holders: [{ id: 1, name: "S. Roth" }] }, deputy_role: null, gaps: [], ...extra });
 const cdata = {
     roles: [crole(14, "Skill Beschwerde", "SKILL"), crole(15, "Skill Abo", "SKILL"), crole(1, "Mitarbeiter", "TEMPLATE", { gaps: ["control_role_without_holders"] }),
-        crole(34, "Extern", "TEMPORARY", { control_interval: "NONE", control_role: null }), crole(5, "Akademieleitung", "PRIMARY")],
+        crole(34, "Extern", "SECONDARY", { control_interval: "NONE", control_role: null }), crole(5, "Akademieleitung", "PRIMARY")],
     systems: [{ id: 101, name: "Verzeichnisdienst", subject_key: "system:101", protection: "CRITICAL", gaps: [] },
         { id: 108, name: "Intranet", subject_key: "system:108", protection: null, gaps: [], control_interval: "NONE" }],
     process: { subject_key: "process", name: "Entzüge", gaps: [] },
 };
 // Gruppen in fester Reihenfolge, alphabetisch innerhalb.
 assert.deepEqual(CM.groupRows(CM.rowsOf(cdata, "role"), "role").map(group => [group.label, group.rows.map(row => row.name)]),
-    [["Vorlagen", ["Mitarbeiter"]], ["Hauptrollen", ["Akademieleitung"]], ["Skills", ["Skill Abo", "Skill Beschwerde"]], ["Temporäre Rollen", ["Extern"]]]);
+    [["Vorlagen", ["Mitarbeiter"]], ["Hauptrollen", ["Akademieleitung"]], ["Nebenrollen", ["Extern"]], ["Skills", ["Skill Abo", "Skill Beschwerde"]]]);
 assert.deepEqual(CM.groupRows(CM.rowsOf(cdata, "system"), "system").map(group => group.label), ["Kritisch", "Ohne Einstufung"]);
 // Filter und Suche (auch über die Prüferrolle).
 assert.deepEqual(CM.quickCounts(CM.rowsOf(cdata, "role"), { search: "" }), { gaps: 1, off: 1 });

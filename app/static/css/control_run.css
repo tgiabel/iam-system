@@ -1857,6 +1857,12 @@ th.ctr-seam[aria-sort="none"] .ui-table-sort-button [data-sort-indicator]::after
     color: var(--ui-red-text);
 }
 
+/* Bereitstellung geändert (~): lila wie „nachgelagert“ (Statusfarben, ui.css). */
+.crl-sign.is-changed {
+    background: var(--ui-purple-bg);
+    color: var(--ui-purple-text);
+}
+
 .crl-table tbody tr.ctr-row.is-added > td:not(.ctr-mark, .ctr-gutter) {
     background: color-mix(in srgb, var(--ui-green-bg) 45%, var(--ctr-tint));
 }

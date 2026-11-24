@@ -1321,7 +1321,7 @@ def task_reminder(scenario: str, run_id: int, item_id: int, body: dict | None = 
     _writable(run, persona, now)
     item = _find_item(run, item_id)
     task = _item_task(item, (body or {}).get("task_id"))
-    if not task or task["status"] in ("DONE", "CANCELLED"):
+    if not task or task["status"] in ("COMPLETED", "CANCELLED"):
         raise MockError(409, "task_not_open", "Die Aufgabe ist nicht offen.")
     message = _message(body, TASK_NOTE_MAX)
     block = _reminder_block(run, task)

@@ -186,7 +186,7 @@ def build_case(period_from: datetime, frozen_at: datetime, named: dict[int, str]
         for position, (name, system, backlog, handling) in enumerate(resources):
             task_id += rng.randint(1, 9)
             due = None if spec.get("due_unknown") else due_day
-            status, done_at, done_by, manual = "DONE", None, None, False
+            status, done_at, done_by, manual = "COMPLETED", None, None, False
             delay = (lead * -1 + (position % 2)) if late == "all" else late.get(position, 0)
             if cancel:
                 status = "CANCELLED"
@@ -204,11 +204,11 @@ def build_case(period_from: datetime, frozen_at: datetime, named: dict[int, str]
             current_state = None
             if status in ("OPEN", "IN_PROGRESS"):
                 live = (spec.get("live") or {}).get(position)
-                current_state = ({"status": "DONE", "completed_at": _stamp(_at(freeze + timedelta(days=live), 11)),
+                current_state = ({"status": "COMPLETED", "completed_at": _stamp(_at(freeze + timedelta(days=live), 11)),
                                   "completed_by": _ref(people, assignee or OFFICE_STAFF[0])}
                                  if live else {"status": status, "completed_at": None, "completed_by": None})
             tasks.append({
-                "id": task_id, "label": "Zugang entziehen",
+                "id": task_id, "label": "Ressource entziehen",
                 "resource": {"id": 5000 + position * 10 + len(name), "name": name, "system": system},
                 "due": due.isoformat() if due else None, "due_source": "MILESTONE" if due else None,
                 "status": status, "completed_at": _stamp(done_at), "completed_by": _ref(people, done_by),
@@ -305,7 +305,7 @@ def task_log(task: dict, process: dict, frozen_at: datetime, named: dict[int, st
         cancelled = datetime.fromisoformat(cancellation.get("at") or process["started_at"])
         add(max(cancelled, created + timedelta(minutes=1)), "CANCELED", None, note)
     elif task["handling"] == "BOT":
-        failed = task["manual_completion"] or bool(task["late_days"]) or task["status"] != "DONE"
+        failed = task["manual_completion"] or bool(task["late_days"]) or task["status"] != "COMPLETED"
         # Der Bot laeuft zur Frist bzw. kurz vor dem (fristgerechten) Abschluss, nie vor der Anlage.
         planned = done - timedelta(minutes=10) if done and not failed else _at(due, 6) if due else created
         if done and failed:
@@ -320,7 +320,7 @@ def task_log(task: dict, process: dict, frozen_at: datetime, named: dict[int, st
             pickup = (done - timedelta(hours=2)) if done else start + timedelta(days=rng.randint(2, 6), hours=3)
             pickup = max(start + timedelta(minutes=8), pickup)
             add(min(pickup, done - timedelta(minutes=5)) if done else pickup, "ASSIGNED", worker)
-            if task["status"] != "DONE":
+            if task["status"] != "COMPLETED":
                 add(max(start + timedelta(hours=1), pickup + timedelta(hours=1)), "COMMENTED", worker,
                     "Wartet auf Freigabe durch den IT-Betrieb.")
         if done:
@@ -352,7 +352,7 @@ def task_log(task: dict, process: dict, frozen_at: datetime, named: dict[int, st
             add(_at(due - timedelta(days=1), 15), "RELEASED", worker, "Zuständigkeit unklar, zurück in den Backlog.")
         if done:
             add(done, "COMPLETED", worker)
-    if task["status"] in ("OPEN", "IN_PROGRESS") and current.get("status") == "DONE":
+    if task["status"] in ("OPEN", "IN_PROGRESS") and current.get("status") == "COMPLETED":
         add(datetime.fromisoformat(current["completed_at"]), "COMPLETED", (current.get("completed_by") or {}).get("id"))
 
     entries.sort(key=lambda entry: entry["timestamp"])

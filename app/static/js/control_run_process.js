@@ -126,7 +126,7 @@
         function taskDone(task) {
             const outcome = M.taskOutcome(task);
             if (outcome === "cancelled") return `<span class="ui-table-muted">storniert</span>`;
-            if (task.status === "DONE") {
+            if (task.status === "COMPLETED") {
                 const who = task.completed_by?.name || (task.handling === "BOT" ? "BOT" : "");
                 const manual = task.manual_completion ? ` <span class="ctr-tag" title="${esc(task.manual_note || "")}">manuell</span>` : "";
                 const late = task.late_days > 0 ? ` ${chip(`+${task.late_days} T`, "warning")}` : "";
@@ -134,7 +134,7 @@
             }
             const stand = task.assignee ? `in Bearbeitung bei ${task.assignee.name}` : "offen";
             const overdue = task.overdue_days > 0 ? ` ${chip(`${task.overdue_days} T überfällig`, "error")}` : "";
-            const now = task.current?.status === "DONE"
+            const now = task.current?.status === "COMPLETED"
                 ? `<small class="ctr-sub ctr-now is-done">heute: erledigt ${esc(day(task.current.completed_at))}</small>`
                 : task.current ? `<small class="ctr-sub ctr-now">heute: weiter offen</small>` : "";
             return `${esc(stand)}${overdue}${now}`;

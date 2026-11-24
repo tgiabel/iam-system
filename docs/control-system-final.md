@@ -569,6 +569,10 @@ Damit nichts liegen bleibt, gilt diese Liste für die Integrationssession:
    - K4 (keine `person-mail`), K2 (Schnellzugriff ohne Notiz), K6 (nur `decisions/bulk`), K7 (`{"items": […]}`);
    - UX-Doku nachgezogen.
    Das Fortschrittssegment „Bei anderen“ bleibt für eigene Positionen, die andere entscheiden.
+   Am 24.11.2026 auf die echten Werte aus SD-API-Plan 9.0 (B1) nachgezogen: Aufgabenstatus `COMPLETED`,
+   Ereignisart `TRAINING_SCHEDULE` mit `event.label`, Paketänderung `REQUIREMENT_CHANGED` mit `old_requirement`,
+   `requirement` und Bearbeitung `BOT`/`INTERNAL`/`EXTERNAL`/`EVENT` im Paket, Aufgaben „Ressource vergeben/entziehen“,
+   Rollentypen `PRIMARY`/`SECONDARY`/`SKILL`/`TEMPLATE` (auch in der Matrix: Gruppe „Nebenrollen“).
 2. **Matrix-Seite:** Der Mock steht (Abschnitt 5), der Contract dazu in 3.7 (A11). Für die Integration fehlt nur die
    Umstellung auf `/api/controls`.
 3. **Proxy** `/api/controls/*` → `/sofa/controls/*`. Dazu das ZIP im BFF aus `/evidence` und `/upload`, mit Spalte

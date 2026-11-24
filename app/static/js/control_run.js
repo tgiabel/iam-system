@@ -474,7 +474,7 @@
         const number = visible
             ? `<button type="button" class="ctr-link" data-task="${task.id}">#${task.id}</button>`
             : `<span class="ctr-task-no" title="${esc(`Backlog ${task.backlog?.name || ""} nicht sichtbar`)}">#${task.id}</span>`;
-        const stand = task.status === "DONE" ? `erledigt${task.completed_by ? ` von ${task.completed_by.name}` : ""}`
+        const stand = task.status === "COMPLETED" ? `erledigt${task.completed_by ? ` von ${task.completed_by.name}` : ""}`
             : task.assignee ? `in Bearbeitung bei ${task.assignee.name}` : "offen";
         return `<span class="ctr-task">${number} ${esc(task.label)}<span class="ctr-task-meta">${esc([task.backlog?.name, stand].filter(Boolean).join(" · "))}</span></span>`;
     }
@@ -578,7 +578,7 @@
         const visible = M.taskAccess(task, ctx.backlogs, ctx.all_backlogs) === "open";
         const number = visible ? `<button type="button" class="ctr-link" data-task="${task.id}">#${task.id}</button>` : `#${task.id}`;
         const roles = (sofa.via_roles || []).map(role => esc(role.name)).join(", ");
-        const done = task.status === "DONE"
+        const done = task.status === "COMPLETED"
             ? `${esc(day(task.completed_at))}${task.completed_by ? ` von ${esc(task.completed_by.name)}` : ""}` : "";
         return `<h4 class="ctr-origin-head is-sofa">${HISTORY}Zugang in SOFA</h4>`
             + `<div class="ctr-grant"><span class="ctr-verdict-icon">${CHECK_CIRCLE}</span><div>`
@@ -686,7 +686,7 @@
             return `<button type="button" class="ctr-option${option.confirm ? " is-confirm" : ""}" data-option="${option.id}" aria-pressed="${state.form.option === option.id}">`
                 + `<span>${esc(option.label)}</span>${sideTag(option.side)}${confirm}${suggested}</button>`;
         }).join("");
-        const task = row.sofa?.task && row.sofa.task.status !== "DONE" ? `<span class="ctr-step-ctx">Aufgabe ${taskLine(row.sofa.task)}</span>` : "";
+        const task = row.sofa?.task && row.sofa.task.status !== "COMPLETED" ? `<span class="ctr-step-ctx">Aufgabe ${taskLine(row.sofa.task)}</span>` : "";
         const candidates = (M.primary(row).payload?.name_candidates || []).map(person => `${person.name} (${person.pnr})`).join(", ");
         const named = candidates ? `<span class="ctr-step-ctx">Gleichnamig ohne Zugang: <strong>${esc(candidates)}</strong></span>` : "";
         return `<div class="ctr-step-head"><span class="ctr-step-title">${esc(M.STEP_LABELS.choose)}</span>${task}${named}${view?.chooseContext?.(row) || ""}`

@@ -127,7 +127,7 @@
             if (outcome === "late") stats.late += 1;
             if (outcome === "overdue") stats.overdue += 1;
             if (OPEN_STATES.has(task.status)) stats.open += 1;
-            if (OPEN_STATES.has(task.status) && task.current?.status === "DONE") stats.doneSince += 1;
+            if (OPEN_STATES.has(task.status) && task.current?.status === "COMPLETED") stats.doneSince += 1;
             stats.maxLate = Math.max(stats.maxLate, task.late_days || 0);
             stats.maxOverdue = Math.max(stats.maxOverdue, task.overdue_days || 0);
         });

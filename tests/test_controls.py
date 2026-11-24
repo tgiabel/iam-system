@@ -315,7 +315,7 @@ class ControlItemsMockTests(unittest.TestCase):
         self.assertEqual(deputy["to"], "Petra Lindner", "Vertretung gehoert zum Kreis (3.6)")
 
     def test_task_reminder_note_fits_task_log(self):
-        item = next(i for i in self.items() if ((i["payload"].get("sofa") or {}).get("task") or {}).get("status") not in (None, "DONE"))
+        item = next(i for i in self.items() if ((i["payload"].get("sofa") or {}).get("task") or {}).get("status") not in (None, "COMPLETED"))
         result = mock.task_reminder("admin", self.run_id, item["item_id"], {"message": "Bitte bis Freitag."}, NOW)
         self.assertTrue(result["note"].startswith("Erinnerung aus Kontrolle ") and result["note"].endswith("Bitte bis Freitag."))
         with self.assertRaises(mock.MockError) as ctx:
@@ -478,7 +478,13 @@ class ControlRoleMockTests(unittest.TestCase):
             if item["item_kind"] == "ASSIGNMENT" and payload["status"] == "REVOCATION_REQUESTED":
                 self.assertEqual(item["decision_required"], item["finding_code"] == "REVOCATION_OVERDUE")
         content = next(i for i in items if i["item_kind"] == "CONTENT")["payload"]
-        self.assertEqual([c["action"] for c in content["changes"]], ["REMOVED", "ADDED"])
+        self.assertEqual([c["action"] for c in content["changes"]], ["REMOVED", "ADDED", "REQUIREMENT_CHANGED"])
+        changed = content["changes"][2]
+        self.assertEqual((changed["old_requirement"], changed["resource"]["requirement"]), ("REQUIRED", "DEFERRED"), "9.0")
+        self.assertEqual(content["role"]["type"], "SKILL")
+        self.assertTrue({r["provisioning"] for r in content["package"]} <= {"BOT", "INTERNAL", "EXTERNAL", "EVENT"})
+        self.assertTrue(all(d["resource"]["id"] != changed["resource"]["id"] for d in content["drift_summary"]),
+                        "Bereitstellung geaendert ist keine Drift")
         detail = mock.run_detail("akademie", self.skill, NOW)
         self.assertEqual(detail["progress"]["required"], sum(1 for i in items if i["decision_required"]))
         self.assertEqual(detail["progress"]["decided"], sum(1 for i in items if i["decision_required"] and i["decision"]))
@@ -597,7 +603,7 @@ class ControlRoleMockTests(unittest.TestCase):
         items = self.items()
         by_code = {i["finding_code"]: i for i in items if i["finding_code"] and not i["decision"]}
         overdue = by_code["REVOCATION_OVERDUE"]
-        self.assertEqual(overdue["payload"]["task"]["current"]["status"], "DONE", "Stand heute fuer den Vorschlag")
+        self.assertEqual(overdue["payload"]["task"]["current"]["status"], "COMPLETED", "Stand heute fuer den Vorschlag")
         with self.assertRaises(mock.MockError) as error:
             mock.decide("akademie", self.skill, overdue["item_id"], self.body("DONE_SINCE", "INITIATED"), NOW)
         self.assertEqual(error.exception.code, "remedy_status_invalid")

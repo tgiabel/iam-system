@@ -25,8 +25,8 @@ from app import control_items_mock as items_mock
 
 BERLIN = ZoneInfo("Europe/Berlin")
 
-ROLE_TYPES = {"TEMPLATE": "Vorlage", "PRIMARY": "Hauptrolle", "SKILL": "Skill", "TEAM": "Teamrolle",
-              "FUNCTION": "Funktionsrolle", "TEMPORARY": "Temporäre Rolle"}
+# Rollentypen der SD-API (roles.role_type) mit ihren Beschriftungen (SD-API controls/constants.py).
+ROLE_TYPES = {"TEMPLATE": "Vorlage", "PRIMARY": "Hauptrolle", "SECONDARY": "Nebenrolle", "SKILL": "Skill"}
 # Wie SofaContract.PROCESS_TYPE_LABELS (CHANGE heisst in SOFA Abteilungswechsel).
 PROCESS_LABELS = {"SKILL_ASSIGNMENT": "Rollenzuweisung", "SKILL_REMOVAL": "Rollenentzug", "TEMPORARY_ROLE": "Temporäre Rolle",
                   "ONBOARDING": "Onboarding", "OFFBOARDING": "Offboarding", "CHANGE": "Abteilungswechsel",
@@ -38,21 +38,23 @@ PARENTS = {2: 1, 3: 2, 4: 3, 5: 3, 6: 3, 7: 1, 8: 1, 9: 8, 10: 8, 13: 1, 30: 2, 
 SYSTEM_CODES = {"Verzeichnisdienst": "VZD", "Mail & Office": "MSO", "Telefonie": "TEL", "Planung": "PLN",
                 "Wissensdatenbank": "WIKI", "Kundenportal": "KPT", "Abrechnung": "ABR", "SOFA": "SOFA"}
 
-# Eigenes Paket je Rolle: Ressource, System, Typ (ACC Konto, PERM Recht, GROUP Gruppe, SKILL), Bereitstellung.
+# Eigenes Paket je Rolle: Ressource, System, Typ (ACC Konto, PERM Recht, GROUP Gruppe, SKILL), Bearbeitung
+# (BOT, INTERNAL, EXTERNAL, EVENT wie resources.handling_type). Nachgelagert (DEFERRED) sind im Mock die Ressourcen der
+# Wissensdatenbank, alles andere ist REQUIRED.
 OWN_PACKAGE = {
     1: (("Konto", "Verzeichnisdienst", "ACC", "BOT"), ("Postfach", "Mail & Office", "ACC", "BOT"),
         ("Leser", "Wissensdatenbank", "PERM", "BOT")),
-    2: (("Laufwerk Backoffice", "Verzeichnisdienst", "GROUP", "BOT"), ("Zugang", "Planung", "ACC", "MANUAL")),
-    3: (("Berichte", "Planung", "PERM", "MANUAL"), ("Freigaben", "Kundenportal", "PERM", "MANUAL"),
+    2: (("Laufwerk Backoffice", "Verzeichnisdienst", "GROUP", "BOT"), ("Zugang", "Planung", "ACC", "INTERNAL")),
+    3: (("Berichte", "Planung", "PERM", "INTERNAL"), ("Freigaben", "Kundenportal", "PERM", "INTERNAL"),
         ("Kontrollen", "SOFA", "PERM", "BOT")),
-    4: (("Leitstand", "Telefonie", "PERM", "MANUAL"), ("Schichtplanung", "Planung", "PERM", "MANUAL")),
-    5: (("Schulungsplanung", "SOFA", "PERM", "BOT"), ("Redaktion", "Wissensdatenbank", "PERM", "MANUAL")),
-    6: (("Zugang", "Abrechnung", "ACC", "MANUAL"), ("Personalordner", "Verzeichnisdienst", "GROUP", "BOT")),
-    7: (("Agent", "Telefonie", "ACC", "MANUAL"), ("Agent", "Kundenportal", "ACC", "MANUAL")),
-    8: (("Supervisor", "Telefonie", "PERM", "MANUAL"), ("Teamauswertung", "Planung", "PERM", "MANUAL")),
-    13: (("Coaching", "Telefonie", "PERM", "MANUAL"), ("Schulungsplanung", "SOFA", "PERM", "BOT")),
+    4: (("Leitstand", "Telefonie", "PERM", "INTERNAL"), ("Schichtplanung", "Planung", "PERM", "INTERNAL")),
+    5: (("Schulungsplanung", "SOFA", "PERM", "BOT"), ("Redaktion", "Wissensdatenbank", "PERM", "INTERNAL")),
+    6: (("Zugang", "Abrechnung", "ACC", "EXTERNAL"), ("Personalordner", "Verzeichnisdienst", "GROUP", "BOT")),
+    7: (("Agent", "Telefonie", "ACC", "INTERNAL"), ("Agent", "Kundenportal", "ACC", "EXTERNAL")),
+    8: (("Supervisor", "Telefonie", "PERM", "INTERNAL"), ("Teamauswertung", "Planung", "PERM", "INTERNAL")),
+    13: (("Coaching", "Telefonie", "PERM", "INTERNAL"), ("Schulungsplanung", "SOFA", "PERM", "BOT")),
     30: (("Administration", "Verzeichnisdienst", "GROUP", "BOT"), ("Benutzerverwaltung", "SOFA", "PERM", "BOT")),
-    31: (("Personalordner", "Verzeichnisdienst", "GROUP", "BOT"), ("Personalakte", "Abrechnung", "PERM", "MANUAL")),
+    31: (("Personalordner", "Verzeichnisdienst", "GROUP", "BOT"), ("Personalakte", "Abrechnung", "PERM", "INTERNAL")),
     32: (("VPN", "Verzeichnisdienst", "GROUP", "BOT"), ("Remote-Desktop", "Verzeichnisdienst", "PERM", "BOT")),
 }
 
@@ -66,6 +68,13 @@ COACHES, TEAM_LEADS, IT_STAFF = (9004, 9005), (9007, 9008), (9006, 9009)
 
 
 def role_type(role_id: int) -> str:
+    """roles.role_type wie in der SD-API: Teams, Funktionen und befristet vergebene Rollen sind Nebenrollen."""
+    kind = _kind(role_id)
+    return kind if kind in ROLE_TYPES else "SECONDARY"
+
+
+def _kind(role_id: int) -> str:
+    """Art fuer die Drehbuecher des Mocks (TEAM, FUNCTION, TEMPORARY sind keine Rollentypen der SD-API)."""
     if role_id in (1, 2, 3):
         return "TEMPLATE"
     if role_id in (4, 5, 6, 7, 8, 9, 10, 13):
@@ -89,16 +98,17 @@ def _resource(entry: tuple) -> dict:
     name, system, kind, provisioning = entry
     slug = items_mock.fold(name).upper().replace(" ", "-")
     return {"id": 6000 + sum(map(ord, f"{system}:{name}")) % 3000, "name": name, "system": system, "type": kind,
-            "provisioning": provisioning, "technical_identifier": f"{SYSTEM_CODES[system]}-{slug}"}
+            "provisioning": provisioning, "requirement": "DEFERRED" if system == "Wissensdatenbank" else "REQUIRED",
+            "technical_identifier": f"{SYSTEM_CODES[system]}-{slug}"}
 
 
 def own_package(role_id: int, name: str) -> tuple:
-    if role_type(role_id) == "SKILL":
+    if _kind(role_id) == "SKILL":
         skill = name.removeprefix("Skill ")
-        return ((f"Skill {skill}", "Telefonie", "SKILL", "MANUAL"), (f"Vorlagen {skill}", "Kundenportal", "PERM", "MANUAL"),
+        return ((f"Skill {skill}", "Telefonie", "SKILL", "INTERNAL"), (f"Vorlagen {skill}", "Kundenportal", "PERM", "INTERNAL"),
                 (f"Bereich {skill}", "Wissensdatenbank", "PERM", "BOT"))
-    if role_type(role_id) == "TEAM":
-        return ((f"Laufwerk {name}", "Verzeichnisdienst", "GROUP", "BOT"), (f"Gruppe {name}", "Telefonie", "GROUP", "MANUAL"))
+    if _kind(role_id) == "TEAM":
+        return ((f"Laufwerk {name}", "Verzeichnisdienst", "GROUP", "BOT"), (f"Gruppe {name}", "Telefonie", "GROUP", "INTERNAL"))
     return OWN_PACKAGE.get(role_id, ((f"Bereich {name}", "Wissensdatenbank", "PERM", "BOT"),))
 
 
@@ -120,9 +130,12 @@ def _changes(role_id: int, name: str, period_from: datetime, frozen_at: datetime
         skill = name.removeprefix("Skill ")
         return [
             {"at": _stamp(_at(day(18), 10, 12)), "action": "REMOVED", "by": 9001,
-             "resource": _resource((f"Altvorlagen {skill}", "Kundenportal", "PERM", "MANUAL"))},
+             "resource": _resource((f"Altvorlagen {skill}", "Kundenportal", "PERM", "INTERNAL"))},
             {"at": _stamp(_at(day(41), 14, 3)), "action": "ADDED", "by": 9001,
-             "resource": _resource((f"Chat-Vorlagen {skill}", "Kundenportal", "PERM", "MANUAL"))},
+             "resource": _resource((f"Chat-Vorlagen {skill}", "Kundenportal", "PERM", "INTERNAL"))},
+            # Bereitstellung geaendert (SD-API 9.0): keine Drift, nur in der Liste der Aenderungen.
+            {"at": _stamp(_at(day(52), 8, 30)), "action": "REQUIREMENT_CHANGED", "old_requirement": "REQUIRED", "by": 9001,
+             "resource": _resource((f"Bereich {skill}", "Wissensdatenbank", "PERM", "BOT"))},
         ]
     if current and role_id == 2:
         return [{"at": _stamp(_at(day(33), 9, 40)), "action": "ADDED", "by": 9006,
@@ -148,7 +161,8 @@ def content_payload(role_id: int, name: str, role_names: dict, people: dict, per
         inherited = None if owner == role_id else {"id": owner, "name": owner_name}
         package += [{**resource, "inherited_from": inherited} for resource in own]
         changes += [{"at": change["at"], "action": change["action"], "role": {"id": owner, "name": owner_name},
-                     "resource": change["resource"], "by": {"id": change["by"], "name": people[change["by"]]["name"]}}
+                     "resource": change["resource"], "by": {"id": change["by"], "name": people[change["by"]]["name"]},
+                     **({"old_requirement": change["old_requirement"]} if "old_requirement" in change else {})}
                     for change in found]
     kind = role_type(role_id)
     return {
@@ -185,7 +199,7 @@ def _ref(people: dict, user_id: int) -> dict:
 
 
 def _candidates(role_id: int, people: dict, rng: random.Random) -> list[int]:
-    kind = role_type(role_id)
+    kind = _kind(role_id)
     pool = [pid for pid in people if pid not in NAMED_PRIMARY]
     rng.shuffle(pool)
     if kind in ("SKILL", "TEMPORARY"):
@@ -221,7 +235,7 @@ class _Case:
                exit_date=None, revoked_at=None, revocation_due=None, task=None, finding=None, hint=None) -> dict:
         self.user_role_id += self.rng.randint(1, 9)
         since = since or self.start - timedelta(days=self.rng.randint(40, 900))
-        if role_type(self.role_id) == "TEMPORARY" and valid_until is None and status != "REVOKED":
+        if _kind(self.role_id) == "TEMPORARY" and valid_until is None and status != "REVOKED":
             valid_until = self.freeze + timedelta(days=self.rng.randint(30, 180))
         entry = {
             "item_key": f"assignment:{self.user_role_id}", "item_kind": "ASSIGNMENT", "finding_code": finding,
@@ -268,7 +282,7 @@ class _Case:
         self.task_id += self.rng.randint(1, 7)
         current = {"status": "OPEN", "completed_at": None, "completed_by": None}
         if live is not None:
-            current = {"status": "DONE", "completed_at": _stamp(_at(self.freeze + timedelta(days=live), 11, 5)),
+            current = {"status": "COMPLETED", "completed_at": _stamp(_at(self.freeze + timedelta(days=live), 11, 5)),
                        "completed_by": _ref(self.people, 9008)}
         return {"id": self.task_id, "label": "Rolle entziehen", "status": "IN_PROGRESS" if assignee else "OPEN",
                 "backlog": {"identifier": "OFFICE", "name": items_mock.BACKLOGS["OFFICE"]},
@@ -287,7 +301,7 @@ class _Case:
         row = self.assign(person_id, since=active, change="ADDED", finding=finding, hint=hint, valid_until=valid_until)
         effects = [(start, None, "REQUESTED"), (_at(active, 8), "REQUESTED", "ACTIVE")] if training \
             else [(start + timedelta(minutes=20), None, "ACTIVE")]
-        event = {"kind": "TRAINING", "label": "Schulung", "at": active.isoformat()} if training else None
+        event = {"kind": "TRAINING_SCHEDULE", "label": "Schulung", "at": active.isoformat()} if training else None
         self.process(row, kind, initiator, start, effects, ended=_at(active, 8, 30), event=event)
         return row
 
@@ -297,7 +311,7 @@ class _Case:
         row = self.assign(person_id, status="REQUESTED", since=start.date(), change="ADDED", hint=hint)
         training = self.freeze + timedelta(days=9)
         self.process(row, "SKILL_ASSIGNMENT", initiator, start, [(start, None, "REQUESTED")], status="RUNNING",
-                     event={"kind": "TRAINING", "label": "Schulung", "at": training.isoformat()},
+                     event={"kind": "TRAINING_SCHEDULE", "label": "Schulung", "at": training.isoformat()},
                      tasks={"total": 2, "done": 0, "late": 0})
         return row
 
@@ -350,6 +364,8 @@ class _Case:
         der offenen Prozessaufgabe). Wer ganz uebersprungen wird (Entzug geplant usw.), hat keine Drift."""
         summary = {}
         for change in content["changes"]:
+            if change["action"] not in ("ADDED", "REMOVED"):
+                continue
             action = "GRANT" if change["action"] == "ADDED" else "REVOKE"
             for entry in self.assignments:
                 state = (entry.get("_drift") or {}).get(change["action"])
@@ -371,7 +387,7 @@ class _Case:
     def process_task(self, change: dict) -> dict:
         """Offene Aufgabe des Prozesses, wegen der die Neubewertung die Ressource uebersprungen hat."""
         self.task_id += self.rng.randint(1, 5)
-        label = "Zugang einrichten" if change["action"] == "ADDED" else "Zugang entziehen"
+        label = "Ressource vergeben" if change["action"] == "ADDED" else "Ressource entziehen"
         return {"id": self.task_id, "label": label, "status": "IN_PROGRESS",
                 "backlog": {"identifier": "OFFICE", "name": items_mock.BACKLOGS["OFFICE"]},
                 "assignee": {"id": 9008, "name": "Mira Engel"}, "completed_at": None, "current": {"status": "IN_PROGRESS"}}
@@ -437,7 +453,7 @@ def _homeoffice_script(case: _Case, persons: list[int]) -> None:
 
 def _generic(case: _Case, persons: list[int], size: int) -> None:
     """Uebrige Rollen: ueberwiegend unauffaellig, einzelne Zugaenge, Entzuege und Befunde (wie B7 im Plan)."""
-    rng, kind = case.rng, role_type(case.role_id)
+    rng, kind = case.rng, _kind(case.role_id)
     fixed = DIRECT.get(case.role_id)
     if fixed is not None:
         for person_id in fixed:

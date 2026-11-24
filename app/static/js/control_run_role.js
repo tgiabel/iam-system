@@ -215,11 +215,15 @@
         function changesHtml(payload) {
             const changes = payload.changes || [];
             if (!changes.length) return `<p class="ctr-origin-empty">Keine Änderungen im Zeitraum</p>`;
+            // Aktionen ADDED, REMOVED und REQUIREMENT_CHANGED (Bereitstellung, mit old_requirement; SD-API 9.0).
             return `<ol class="crl-changes">${changes.map(change => {
-                const added = change.action === "ADDED";
+                const kind = { ADDED: "added", REMOVED: "removed" }[change.action] || "changed";
+                const sign = { added: "+", removed: "−", changed: "~" }[kind];
                 const where = change.role.id === payload.role.id ? "" : ` · an ${esc(change.role.name)}, geerbt`;
-                return `<li class="${added ? "is-added" : "is-removed"}"><span class="crl-sign ctr-sign is-${added ? "added" : "removed"}">${added ? "+" : "−"}</span>`
-                    + `<div><strong>${esc(change.resource.name)}</strong> <span class="ctr-sub-inline">${esc(change.resource.system)} · ${esc(M.RESOURCE_TYPES[change.resource.type] || change.resource.type)}</span>`
+                const requirement = kind === "changed"
+                    ? `<small class="ctr-sub">${esc(M.REQUIREMENTS[change.old_requirement] || change.old_requirement || "–")} → ${esc(M.REQUIREMENTS[change.resource.requirement] || change.resource.requirement || "–")}</small>` : "";
+                return `<li class="is-${kind}"><span class="crl-sign ctr-sign is-${kind}">${sign}</span>`
+                    + `<div><strong>${esc(change.resource.name)}</strong> <span class="ctr-sub-inline">${esc(change.resource.system)} · ${esc(M.RESOURCE_TYPES[change.resource.type] || change.resource.type)}</span>${requirement}`
                     + `<small class="ctr-sub">${esc(C.formatDateTime(change.at))} · ${esc(change.by?.name || "")}${where}</small>`
                     + `</div></li>`;
             }).join("")}</ol>`;
@@ -248,7 +252,8 @@
                     const inherited = resource.inherited_from ? `<span class="ctr-tag">von ${esc(resource.inherited_from.name)}</span>` : "";
                     return `<li class="${cls}"><span class="crl-pkg-sign">${sign}</span><span class="crl-pkg-name">${esc(resource.name)}`
                         + `<small class="ctr-sub ui-table-mono">${esc(resource.technical_identifier || "")}</small></span>`
-                        + `<span class="crl-pkg-meta">${esc([M.RESOURCE_TYPES[resource.type], M.PROVISIONING[resource.provisioning]].filter(Boolean).join(" · "))}${inherited}</span></li>`;
+                        + `<span class="crl-pkg-meta">${esc([M.RESOURCE_TYPES[resource.type], M.PROVISIONING[resource.provisioning],
+                            resource.requirement === "DEFERRED" ? M.REQUIREMENTS.DEFERRED : ""].filter(Boolean).join(" · "))}${inherited}</span></li>`;
                 }).join("") + `</ul></section>`).join("");
         }
 
@@ -358,7 +363,7 @@
             const payload = row.payload;
             const person = row.person || {};
             const task = payload.task;
-            const taskText = task ? `#${task.id} ${task.label} · ${task.backlog?.name || ""} · ${task.current?.status === "DONE"
+            const taskText = task ? `#${task.id} ${task.label} · ${task.backlog?.name || ""} · ${task.current?.status === "COMPLETED"
                 ? `heute erledigt ${german(task.current.completed_at)}` : task.assignee ? `in Bearbeitung bei ${task.assignee.name}` : "offen"}` : "";
             const left = `<h4 class="ctr-origin-head is-sofa">${DOC}Zuweisung</h4>` + facts([
                 ["Status", `${esc(M.ROLE_STATUS[payload.status] || payload.status)}`],
@@ -407,7 +412,7 @@
         function chooseContext(row) {
             const hint = isPrimaryRole() && row.kind === "ASSIGNMENT" ? `<span class="ctr-step-ctx">${esc(M.PRIMARY_HINT)}</span>` : "";
             const task = row.payload?.task;
-            const now = task ? `<span class="ctr-step-ctx">Aufgabe #${task.id} · ${task.current?.status === "DONE" ? `heute erledigt ${esc(german(task.current.completed_at))}` : "heute weiter offen"}</span>` : "";
+            const now = task ? `<span class="ctr-step-ctx">Aufgabe #${task.id} · ${task.current?.status === "COMPLETED" ? `heute erledigt ${esc(german(task.current.completed_at))}` : "heute weiter offen"}</span>` : "";
             return hint + now;
         }
 

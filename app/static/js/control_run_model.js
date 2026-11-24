@@ -449,7 +449,7 @@
     function taskAccess(task, backlogs, allBacklogs) {
         if (!task) return null;
         if (allBacklogs || (backlogs || []).includes(task.backlog?.identifier)) return "open";
-        if (task.status === "DONE") return "none";
+        if (task.status === "COMPLETED") return "none";
         return task.assignee ? "assignee" : "backlog";
     }
 
@@ -471,7 +471,7 @@
     function contacts(row, pool) {
         const options = assistContacts(row, pool);
         const task = row.sofa?.task;
-        if (task && task.status !== "DONE") {
+        if (task && task.status !== "COMPLETED") {
             const target = task.assignee ? task.assignee.name : `Backlog ${task.backlog?.name}`;
             options.push({ id: `task:${task.id}`, label: `${target} erinnern · Aufgabe #${task.id}` });
         }

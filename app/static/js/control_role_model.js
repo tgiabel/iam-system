@@ -31,7 +31,9 @@
     const STATUS_LABELS = B.STATUS_LABELS;
     const ROLE_STATUS = { ACTIVE: "Aktiv", REQUESTED: "Beantragt", REVOCATION_REQUESTED: "Entzug angefragt", REVOKED: "Entzogen" };
     const RESOURCE_TYPES = { ACC: "Konto", PERM: "Recht", GROUP: "Gruppe", SKILL: "Skill" };
-    const PROVISIONING = { BOT: "automatisch", MANUAL: "manuell" };
+    // Bearbeitung und Bereitstellung wie in den Detailseiten (detail_shared.js).
+    const PROVISIONING = { BOT: "Bot", INTERNAL: "Intern", EXTERNAL: "Extern", EVENT: "Ereignis" };
+    const REQUIREMENTS = { REQUIRED: "Erforderlich", DEFERRED: "Nachlieferung" };
     const PRIMARY_HINT = "Korrektur über Abteilungswechsel oder Offboarding";
 
     // Maßnahmen (remedy_action). Hauptrollen werden nicht einfach entzogen (6.1), deshalb je Befund zwei Kataloge.
@@ -148,7 +150,7 @@
         const payload = processItem.payload || {};
         const process = payload.process || {};
         const last = (payload.effects || []).at(-1);
-        const training = payload.event?.kind === "TRAINING" ? ` · Schulung ${german(payload.event.at)}` : "";
+        const training = payload.event ? ` · ${payload.event.label || payload.event.kind} ${german(payload.event.at)}` : "";
         if (process.type === "ROLLBACK") return { kind: "rollback", text: "Entzug zurückgenommen", at: last?.at || process.started_at };
         if (process.status === "CANCELLED") return { kind: "cancel", text: "abgebrochen", at: process.cancellation?.at || process.ended_at };
         if (!last) return { kind: "plan", text: `geplant${training}`, at: process.started_at };
@@ -289,7 +291,7 @@
     function suggestion(row) {
         if (primary(row).finding_code === "PACKAGE_NOT_APPLIED") return "REEVALUATE";
         if (primary(row).finding_code !== "REVOCATION_OVERDUE") return null;
-        return row.payload.task?.current?.status === "DONE" ? "DONE_SINCE" : "STILL_OPEN";
+        return row.payload.task?.current?.status === "COMPLETED" ? "DONE_SINCE" : "STILL_OPEN";
     }
 
     // Optionen der Zeile aus dem Katalog des Laufs (Hauptrollen-Regel schon aufgelöst); rows wie in der Systemkontrolle.
@@ -431,7 +433,7 @@
 
     return {
         CLASSES, REMEDIES, CONFIRMS, SIDE_LABELS, STEP_LABELS, STATUS_LABELS, QUICK_LABELS, QUICK_FILTERS, SORTS, FLAGGED, AUTO_LABEL,
-        ROLE_STATUS, RESOURCE_TYPES, PROVISIONING, PRIMARY_HINT, DRIFT_LABELS, SKIP_REASONS,
+        ROLE_STATUS, RESOURCE_TYPES, PROVISIONING, REQUIREMENTS, PRIMARY_HINT, DRIFT_LABELS, SKIP_REASONS,
         COMMENT_MAX: B.COMMENT_MAX, REF_MAX: B.REF_MAX, FLAG_MAX: B.FLAG_MAX, MESSAGE_MAX: B.MESSAGE_MAX, TASK_NOTE_MAX: B.TASK_NOTE_MAX,
         taskAccess: B.taskAccess, initials: B.initials, fold: B.fold,
         deciders, buildRows, primary, isContent, contentRow, assignmentRows, rowState, flaggable, selectable, tone, classOf, changeOf,

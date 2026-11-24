@@ -128,15 +128,15 @@ def build_case(system_id: int, named: dict[int, str], anchor: date) -> dict:
         """Aufgabe am Konto (Wunsch): Status, Backlog und Bearbeiter entscheiden ueber Link oder Erinnerung."""
         return {"id": task_id, "label": label, "status": status,
                 "backlog": {"identifier": backlog, "name": BACKLOGS[backlog]}, "assignee": assignee,
-                "due": day.isoformat() if status != "DONE" else None,
-                "completed_at": day.isoformat() if status == "DONE" else None, "completed_by": done_by}
+                "due": day.isoformat() if status != "COMPLETED" else None,
+                "completed_at": day.isoformat() if status == "COMPLETED" else None, "completed_by": done_by}
 
     def account(pid, status="ACTIVE", **extra):
         person = people[pid]
         since = anchor - timedelta(days=rng.randint(60, 900))
         role = _ROLES[pid % len(_ROLES)] if pid >= 7001 else (30, "IT")
         backlog = "IT" if rng.random() < 0.6 else "OFFICE"
-        granted = task(40000 + pid % 10000, "Zugang einrichten", "DONE", backlog, since,
+        granted = task(40000 + pid % 10000, "Ressource vergeben", "COMPLETED", backlog, since,
                        done_by=it_worker if backlog == "IT" else office_worker)
         return {"identifier": unique(identifier(person, style)), "status": status, "archived": False,
                 "person": _person_ref(person), "since": since.isoformat(), "revoked_at": None,
@@ -167,7 +167,7 @@ def build_case(system_id: int, named: dict[int, str], anchor: date) -> dict:
     ex = spare.pop()
     people[ex].update(is_active=False, exit_date=(anchor - timedelta(days=48)).isoformat())
     ex_account = account(ex, "REVOKED", archived=True, revoked_at=(anchor - timedelta(days=47)).isoformat(),
-                         task=task(64000 + ex % 1000, "Offboarding", "DONE", "IT", anchor - timedelta(days=47),
+                         task=task(64000 + ex % 1000, "Offboarding", "COMPLETED", "IT", anchor - timedelta(days=47),
                                    done_by=it_worker))
     ex_account["person"] = _person_ref(people[ex])
     accounts.append(ex_account)
@@ -179,7 +179,7 @@ def build_case(system_id: int, named: dict[int, str], anchor: date) -> dict:
             continue
         if kind == "requested":
             acc.update(status="REQUESTED", since=(anchor + timedelta(days=1)).isoformat(), granted_by=None,
-                       task=task(61000 + pid % 1000, "Zugang einrichten", "OPEN", "IT", anchor + timedelta(days=8)))
+                       task=task(61000 + pid % 1000, "Ressource vergeben", "OPEN", "IT", anchor + timedelta(days=8)))
             continue
         last, first = person["last_name"], person["first_name"]
         ident = acc["identifier"]
@@ -188,14 +188,14 @@ def build_case(system_id: int, named: dict[int, str], anchor: date) -> dict:
             ident = unique(identifier(person, style, last))
         elif kind == "revoked_role":
             acc.update(status="REVOKED", revoked_at=(anchor - timedelta(days=20)).isoformat(),
-                       task=task(60000 + pid % 1000, "Rollenentzug", "DONE", "OFFICE", anchor - timedelta(days=20),
+                       task=task(60000 + pid % 1000, "Rollenentzug", "COMPLETED", "OFFICE", anchor - timedelta(days=20),
                                  done_by=office_worker))
         elif kind == "pending_due":
             acc.update(status="REVOCATION_REQUESTED", revocation_due=(anchor - timedelta(days=4)).isoformat(),
-                       task=task(62000 + pid % 1000, "Zugang entziehen", "OPEN", "OFFICE", anchor - timedelta(days=4)))
+                       task=task(62000 + pid % 1000, "Ressource entziehen", "OPEN", "OFFICE", anchor - timedelta(days=4)))
         elif kind == "pending_future":
             acc.update(status="REVOCATION_REQUESTED", revocation_due=(anchor + timedelta(days=24)).isoformat(),
-                       task=task(63000 + pid % 1000, "Zugang entziehen", "IN_PROGRESS", "OFFICE",
+                       task=task(63000 + pid % 1000, "Ressource entziehen", "IN_PROGRESS", "OFFICE",
                                  anchor + timedelta(days=24), assignee=office_worker))
         elif kind == "hint_first":
             first = first[:3] if len(first) > 4 else f"{first}a"
