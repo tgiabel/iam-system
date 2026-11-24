@@ -315,15 +315,15 @@
             let day = "";
             return visible.map(entry => {
                 const entryDay = entry.timestamp.slice(0, 10);
-                const separator = entryDay !== day ? `<li class="tb-timeline-day">${esc(Model.formatDayLabel(entryDay, today()))}</li>` : "";
+                const separator = entryDay !== day ? `<li class="ui-timeline-day">${esc(Model.formatDayLabel(entryDay, today()))}</li>` : "";
                 day = entryDay;
                 const mail = mailSnapshot(entry);
                 const actionLabel = HISTORY_ACTIONS[entry.action] || "Aktualisierung";
                 const expanded = state.mailExpanded.has(entry.index);
                 const comment = SILENT_COMMENTS[entry.action] === entry.comment ? null : entry.comment;
                 const identifier = entry.action === "COMPLETED" ? entry.details?.account_identifier : null;
-                return `${separator}<li class="tb-timeline-entry${comment && entry.human ? " has-comment" : ""}${entry.error ? " is-error" : ""}${state.newEntries.has(entry.index) ? " is-new" : ""}" data-history-index="${entry.index}" data-history-action="${esc(entry.action)}">
-                    <div class="tb-timeline-heading"><span>${entry.human ? `<strong>${esc(actor(entry))}</strong><span class="tb-timeline-action">${esc(actionLabel)}</span>` : esc(actionLabel)}</span><span class="tb-timeline-tools"><time datetime="${esc(entry.timestamp)}" title="${esc(formatDateTime(entry.timestamp))}">${esc(Model.timeOf(entry.timestamp))}</time>${mail ? `<button type="button" class="ui-flat-button ui-flat-button--icon ui-flat-button--sm tb-history-mail-toggle" data-history-mail="${entry.index}" aria-label="${expanded ? "Mailinhalt ausblenden" : "Mailinhalt ansehen"}" title="${expanded ? "Mailinhalt ausblenden" : "Mailinhalt ansehen"}" aria-expanded="${expanded}" aria-controls="tb-history-mail-${entry.index}"><svg class="tb-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 6 9 7 9-7"/></svg></button>` : ""}</span></div>
+                return `${separator}<li class="ui-timeline-entry${comment && entry.human ? " has-comment" : ""}${entry.error ? " is-error" : ""}${state.newEntries.has(entry.index) ? " is-new" : ""}" data-history-index="${entry.index}" data-history-action="${esc(entry.action)}">
+                    <div class="ui-timeline-heading"><span>${entry.human ? `<strong>${esc(actor(entry))}</strong><span class="ui-timeline-action">${esc(actionLabel)}</span>` : esc(actionLabel)}</span><span class="tb-timeline-tools"><time datetime="${esc(entry.timestamp)}" title="${esc(formatDateTime(entry.timestamp))}">${esc(Model.timeOf(entry.timestamp))}</time>${mail ? `<button type="button" class="ui-flat-button ui-flat-button--icon ui-flat-button--sm tb-history-mail-toggle" data-history-mail="${entry.index}" aria-label="${expanded ? "Mailinhalt ausblenden" : "Mailinhalt ansehen"}" title="${expanded ? "Mailinhalt ausblenden" : "Mailinhalt ansehen"}" aria-expanded="${expanded}" aria-controls="tb-history-mail-${entry.index}"><svg class="tb-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 6 9 7 9-7"/></svg></button>` : ""}</span></div>
                     ${comment ? `<p>${esc(comment)}</p>` : ""}${identifier ? identifierHtml(identifier) : ""}${mail && expanded ? mailReadHtml(mail, entry.index) : ""}</li>`;
             }).join("") || `<li class="tb-detail-copy">${state.historyFailed ? "Verlauf konnte nicht geladen werden." : "Noch keine Einträge."}</li>`;
         }

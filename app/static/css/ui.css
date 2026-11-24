@@ -2024,3 +2024,107 @@ button.rg-chip.is-copied {
     border: 0;
     border-top: 1px dashed var(--ui-border);
 }
+
+/* ---------- Zeitleiste (Verlauf im Aufgabenmodal und im Kontrollfenster): Tagestrenner, Punkte an der Linie,
+   Notizen als Blase. Seiten ergänzen nur Eigenes (Aufgabenmodal: neue Einträge, Mailinhalt; Kontrollfenster: Frist
+   und Stichtag). Punktgröße und -farbe über --ui-tl-dot und --ui-tl-dot-color. ---------- */
+.ui-timeline {
+    --ui-tl-line: 2px;
+    --ui-tl-dot: 8px;
+    margin: 0;
+    padding: 0 0 0 0.5rem;
+    list-style: none;
+}
+
+.ui-timeline > li {
+    background-image: linear-gradient(var(--ui-border-strong), var(--ui-border-strong));
+    background-size: var(--ui-tl-line) 100%;
+    background-position: left top;
+    background-repeat: no-repeat;
+}
+
+.ui-timeline > li:last-child {
+    padding-bottom: 0.25rem;
+    background-size: var(--ui-tl-line) calc(0.8rem + var(--ui-tl-dot) / 2);
+}
+
+.ui-timeline-day {
+    padding: 0.6rem 0 0.85rem;
+    color: var(--ui-text-muted);
+    font-size: 0.76rem;
+    font-weight: 600;
+    text-align: center;
+}
+
+.ui-timeline-entry {
+    --ui-tl-dot-color: var(--ui-border-strong);
+    position: relative;
+    padding: 0.35rem 0 1.2rem 1.1rem;
+}
+
+.ui-timeline-entry::before {
+    content: "";
+    position: absolute;
+    top: 0.8rem;
+    left: calc((var(--ui-tl-line) - var(--ui-tl-dot)) / 2);
+    width: var(--ui-tl-dot);
+    height: var(--ui-tl-dot);
+    border-radius: 50%;
+    background: var(--ui-tl-dot-color);
+}
+
+.ui-timeline-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.5rem;
+    color: var(--ui-text-muted);
+    font-size: 0.83rem;
+}
+
+.ui-timeline-heading > span {
+    min-width: 0;
+}
+
+.ui-timeline-heading strong {
+    color: var(--ui-text);
+    font-size: 0.92rem;
+    font-weight: 650;
+    overflow-wrap: anywhere;
+}
+
+.ui-timeline-action {
+    display: block;
+    margin-top: 0.08rem;
+    color: var(--ui-text-muted);
+    font-size: 0.78rem;
+}
+
+.ui-timeline-heading time {
+    flex: none;
+    font-size: 0.76rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.ui-timeline-entry > p {
+    margin: 0.4rem 0 0;
+    color: var(--ui-text);
+    font-size: 0.96rem;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.ui-timeline-entry.has-comment {
+    --ui-tl-dot-color: var(--color-primary);
+}
+
+.ui-timeline-entry.has-comment > p:first-of-type {
+    padding: 0.75rem 0.85rem;
+    border: 1px solid var(--ui-border);
+    border-radius: 0 12px 12px 12px;
+    background: var(--ui-surface-card);
+}
+
+.ui-timeline-entry.is-error > p {
+    color: var(--ui-red-text);
+}

@@ -1688,127 +1688,24 @@ th.ctr-seam[aria-sort="none"] .ui-table-sort-button [data-sort-indicator]::after
     outline-offset: -3px;
 }
 
-.ctr-tl {
-    --ctr-tl-line: 2px;
-    --ctr-tl-dot: 8px;
-    margin: 0;
-    padding: 0 0 0 0.5rem;
-    list-style: none;
-}
-
-.ctr-tl > li {
-    background-image: linear-gradient(var(--ui-border-strong), var(--ui-border-strong));
-    background-size: var(--ctr-tl-line) 100%;
-    background-position: left top;
-    background-repeat: no-repeat;
-}
-
-.ctr-tl-day {
-    padding: 0.6rem 0 0.85rem;
-    color: var(--ui-text-muted);
-    font-size: 0.76rem;
-    font-weight: 600;
-    text-align: center;
-}
-
-.ctr-tl-entry {
-    --ctr-tl-dot-color: var(--ui-border-strong);
-    position: relative;
-    padding: 0.35rem 0 1.2rem 1.1rem;
-}
-
-.ctr-tl-entry::before {
-    content: "";
-    position: absolute;
-    top: 0.8rem;
-    left: calc((var(--ctr-tl-line) - var(--ctr-tl-dot)) / 2);
-    width: var(--ctr-tl-dot);
-    height: var(--ctr-tl-dot);
-    border-radius: 50%;
-    background: var(--ctr-tl-dot-color);
-}
-
-.ctr-tl > li:last-child {
-    padding-bottom: 0.25rem;
-    background-size: var(--ctr-tl-line) calc(0.8rem + var(--ctr-tl-dot) / 2);
-}
-
-.ctr-tl-heading {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    gap: 0.5rem;
-    color: var(--ui-text-muted);
-    font-size: 0.83rem;
-}
-
-.ctr-tl-heading > span {
-    min-width: 0;
-}
-
-.ctr-tl-heading strong {
-    color: var(--ui-text);
-    font-size: 0.92rem;
-    font-weight: 650;
-    overflow-wrap: anywhere;
-}
-
-.ctr-tl-action {
-    display: block;
-    margin-top: 0.08rem;
-    color: var(--ui-text-muted);
-    font-size: 0.78rem;
-}
-
-.ctr-tl-heading time {
-    flex: none;
-    font-size: 0.76rem;
-    font-variant-numeric: tabular-nums;
-}
-
-.ctr-tl-entry > p {
-    margin: 0.4rem 0 0;
-    color: var(--ui-text);
-    font-size: 0.94rem;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-}
-
-.ctr-tl-entry.has-comment::before {
-    --ctr-tl-dot-color: var(--color-primary);
-}
-
-.ctr-tl-entry.has-comment > p:first-of-type {
-    padding: 0.65rem 0.8rem;
-    border: 1px solid var(--ui-border);
-    border-radius: 0 12px 12px 12px;
-    background: var(--ui-surface-card);
-}
-
-.ctr-tl-entry > .ctr-tl-mail {
+/* Verlauf einer Aufgabe: Grundform .ui-timeline (ui.css, wie im Aufgabenmodal). Hier nur Frist und Stichtag
+   (Marken, verspätete und spätere Einträge) und die Mailzeile. */
+.ctr-tl .ui-timeline-entry > .ctr-tl-mail {
     color: var(--ui-text-muted);
     font-size: 0.84rem;
 }
 
-.ctr-tl-entry.is-error {
-    --ctr-tl-dot-color: var(--ui-red-text);
-}
-
-.ctr-tl-entry.is-error > p {
-    color: var(--ui-red-text);
-}
-
 /* Nach der Frist: Uhrzeit und Punkt orange. Nach dem Stichtag (Stand heute): blasser. */
-.ctr-tl-entry.is-late {
-    --ctr-tl-dot-color: var(--ctr-orange);
+.ctr-tl .ui-timeline-entry.is-late {
+    --ui-tl-dot-color: var(--ctr-orange);
 }
 
-.ctr-tl-entry.is-late time {
+.ctr-tl .ui-timeline-entry.is-late time {
     color: var(--ui-orange-text);
     font-weight: 700;
 }
 
-.ctr-tl-entry.is-after {
+.ctr-tl .ui-timeline-entry.is-after {
     opacity: 0.7;
 }
 

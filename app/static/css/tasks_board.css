@@ -1203,17 +1203,8 @@ button.tb-person-head:hover {
 .tb-history-older { flex: none; padding-bottom: 0.9rem; text-align: center; color: var(--ui-text-muted); font-size: 0.78rem; }
 .tb-detail .tb-link-btn { padding: 0; font-size: 0.9rem; font-weight: 700; text-align: left; }
 .tb-detail .tb-link-btn:disabled { opacity: 0.5; cursor: default; }
-.tb-timeline { --tb-line-inset: 0.5rem; --tb-line-width: 2px; --tb-dot-size: 8px; position: relative; flex: none; margin: auto 0 0; padding: 0 0 0 var(--tb-line-inset); list-style: none; }
-.tb-timeline > :is(.tb-timeline-day, .tb-timeline-entry) { background-image: linear-gradient(var(--ui-border-strong), var(--ui-border-strong)); background-size: var(--tb-line-width) 100%; background-position: left top; background-repeat: no-repeat; }
-.tb-timeline-day { padding: 0.6rem 0 0.85rem; font-size: 0.76rem; font-weight: 600; text-align: center; color: var(--ui-text-muted); }
-.tb-timeline-entry { position: relative; padding: 0.35rem 0 1.2rem 1.1rem; }
-.tb-timeline-entry::before { content: ""; position: absolute; top: 0.8rem; left: calc((var(--tb-line-width) - var(--tb-dot-size)) / 2); width: var(--tb-dot-size); height: var(--tb-dot-size); border-radius: 50%; background: var(--ui-border-strong); }
-.tb-timeline-entry:last-child { padding-bottom: 0.25rem; background-size: var(--tb-line-width) calc(0.8rem + var(--tb-dot-size) / 2); }
-.tb-timeline-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; color: var(--ui-text-muted); font-size: 0.83rem; }
-.tb-timeline-heading > span { min-width: 0; }
-.tb-timeline-heading strong { font-size: 0.92rem; font-weight: 650; color: var(--ui-text); overflow-wrap: anywhere; }
-.tb-timeline-action { display: block; margin-top: 0.08rem; font-size: 0.78rem; color: var(--ui-text-muted); }
-.tb-timeline-heading time { flex: none; font-size: 0.76rem; font-variant-numeric: tabular-nums; }
+/* Zeitleiste: Grundform .ui-timeline (ui.css); hier nur Lage im Modal, Mailinhalt und neue Einträge. */
+.tb-timeline { position: relative; flex: none; margin: auto 0 0; }
 .tb-timeline-tools { display: inline-flex; flex: none; align-items: center; gap: 0.4rem; }
 .tb-history-mail-toggle { flex: none; width: 1.6rem; height: 1.6rem; padding: 0.2rem; color: var(--ui-text-muted); }
 .tb-history-mail-toggle .tb-icon { width: 1rem; height: 1rem; }
@@ -1223,16 +1214,12 @@ button.tb-person-head:hover {
 .tb-history-mail dt { font-size: 0.78rem; color: var(--ui-text-muted); }
 .tb-history-mail dd { margin: 0; font-size: 0.88rem; overflow-wrap: anywhere; }
 .tb-history-mail-body { font-size: 0.94rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
-.tb-timeline-entry.has-comment::before { background: var(--color-primary); }
-.tb-timeline-entry > p { margin-top: 0.4rem; color: var(--ui-text); font-size: 0.96rem; white-space: pre-wrap; overflow-wrap: anywhere; }
-.tb-timeline-entry.has-comment > p { padding: 0.75rem 0.85rem; border: 1px solid var(--ui-border); border-radius: 0 12px 12px 12px; background: var(--ui-surface-card); }
-.tb-timeline-entry.is-error > p { color: var(--ui-red-text); }
-.tb-timeline-entry > .tb-detail-identifier { margin-top: 0.45rem; background: var(--ui-surface-card); }
-.tb-timeline-entry.is-new { --tb-dot-size: 10px; }
-.tb-timeline-entry.is-new::before { background: var(--color-primary); box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-primary) 12%, var(--ui-surface-soft)); }
-.tb-timeline-entry.is-new .tb-timeline-heading strong { color: var(--color-primary); }
-.tb-timeline-entry.is-new > p { border-color: color-mix(in srgb, var(--color-primary) 40%, var(--ui-border)); }
-.tb-timeline-entry.is-new { animation: tb-history-enter 0.3s ease-out; }
+.tb-timeline .ui-timeline-entry > .tb-detail-identifier { margin-top: 0.45rem; background: var(--ui-surface-card); }
+.tb-timeline .ui-timeline-entry.is-new { --ui-tl-dot: 10px; --ui-tl-dot-color: var(--color-primary); }
+.tb-timeline .ui-timeline-entry.is-new::before { box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-primary) 12%, var(--ui-surface-soft)); }
+.tb-timeline .ui-timeline-entry.is-new .ui-timeline-heading strong { color: var(--color-primary); }
+.tb-timeline .ui-timeline-entry.is-new > p { border-color: color-mix(in srgb, var(--color-primary) 40%, var(--ui-border)); }
+.tb-timeline .ui-timeline-entry.is-new { animation: tb-history-enter 0.3s ease-out; }
 @keyframes tb-history-enter { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 .tb-history-latest { position: absolute; right: 1rem; bottom: 1rem; display: inline-flex; align-items: center; justify-content: center; width: 2.6rem; height: 2.6rem; padding: 0; border: 1px solid var(--ui-border-strong); border-radius: 50%; background: var(--ui-surface-card); color: var(--color-primary); box-shadow: var(--ui-shadow-sm); cursor: pointer; }
 .tb-history-latest:hover { background: var(--ui-surface-soft); }
@@ -1267,7 +1254,7 @@ button.tb-person-head:hover {
     .tb-chevron {
         transition: none;
     }
-    #tb-detail-work.is-entering, .tb-timeline-entry.is-new { animation: none; }
+    #tb-detail-work.is-entering, .tb-timeline .ui-timeline-entry.is-new { animation: none; }
 }
 
 /* ---------- Schmaler: Ränder schrumpfen, Karten bleiben innerhalb der Spalten ---------- */

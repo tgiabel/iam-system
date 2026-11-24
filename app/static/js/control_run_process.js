@@ -176,18 +176,18 @@
                     return `<li class="ctr-tl-mark is-${entry.kind}"><span>${esc(entry.label)}<small>${esc(entry.text)}</small></span></li>`;
                 }
                 const key = String(entry.at).slice(0, 10);
-                const separator = key !== shownDay ? `<li class="ctr-tl-day">${esc(dayLabel(key))}</li>` : "";
+                const separator = key !== shownDay ? `<li class="ui-timeline-day">${esc(dayLabel(key))}</li>` : "";
                 shownDay = key;
                 const human = Boolean(entry.who);
-                const classes = ["ctr-tl-entry", human && entry.comment ? "has-comment" : "", entry.late ? "is-late" : "",
+                const classes = ["ui-timeline-entry", human && entry.comment ? "has-comment" : "", entry.late ? "is-late" : "",
                     entry.after ? "is-after" : "", entry.error ? "is-error" : ""].filter(Boolean).join(" ");
-                const heading = human ? `<strong>${esc(entry.who)}</strong><span class="ctr-tl-action">${esc(entry.label)}</span>` : esc(entry.label);
+                const heading = human ? `<strong>${esc(entry.who)}</strong><span class="ui-timeline-action">${esc(entry.label)}</span>` : esc(entry.label);
                 const mail = entry.mail ? `<p class="ctr-tl-mail">an ${esc(entry.mail.to)} · ${esc(entry.mail.subject)}</p>` : "";
-                return `${separator}<li class="${classes}"><div class="ctr-tl-heading"><span>${heading}</span>`
+                return `${separator}<li class="${classes}"><div class="ui-timeline-heading"><span>${heading}</span>`
                     + `<time datetime="${esc(entry.at)}" title="${esc(C.formatDateTime(entry.at))}">${esc(timeOf(entry.at))}</time></div>`
                     + `${entry.comment ? `<p>${esc(entry.comment)}</p>` : ""}${mail}</li>`;
             }).join("");
-            return items ? `<ol class="ctr-tl">${items}</ol>` : `<p class="ctr-log-note">Keine Einträge.</p>`;
+            return items ? `<ol class="ui-timeline ctr-tl">${items}</ol>` : `<p class="ctr-log-note">Keine Einträge.</p>`;
         }
 
         function renderTaskLog() {

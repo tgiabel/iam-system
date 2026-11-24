@@ -581,9 +581,11 @@ Damit nichts liegen bleibt, gilt diese Liste für die Integrationssession:
    Badge-Muster der Aufgaben).
    Die Mock-Weiche entfernen; `pages.py` importiert den Mock dann nicht mehr.
 5. **Kennungskorrektur** in der Reihenfolge P10.
-6. **Zeitleiste vereinheitlichen:** `control_run.css` hat zwei eigene Zeitleisten (`.ctr-timeline`, `.ctr-tl-*`).
-   Die zweite ist eine Kopie von `.tb-timeline` aus `tasks_board.css`. Gemeinsame Teile kommen nach `ui.css`; das
-   Kontrollfenster ergänzt nur die Marken für Frist und Stichtag.
+6. **Zeitleiste vereinheitlichen** – erledigt am 24.11.2026: Die Grundform ist `.ui-timeline` in `ui.css`, mit Tag,
+   Eintrag, Kopf, Notizblase und Fehlertext. Das Aufgabenmodal ergänzt neue Einträge und den Mailinhalt, das
+   Kontrollfenster (`.ctr-tl`) die Marken Frist und Stichtag, verspätete und spätere Einträge sowie die Mailzeile.
+   Maßstab war das Aufgabenmodal. `.ctr-timeline` (Verlauf in den Details) hat ein eigenes Layout mit Datum links und
+   bleibt.
 7. **Kacheln** „Offen“ und „In Bearbeitung“ überarbeiten (U5). Alle Felder liegen schon im Kopf.
 8. **Deep Links** der Userverwaltung (`?user=&action=&note=`) und der Aufgabenseite (`?task=`) für Schnellzugriffe
    und Aufgaben-Links.
