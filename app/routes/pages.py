@@ -14,7 +14,7 @@ from app.authz import (
     require_permission,
     get_current_user,
 )
-from app import admin_lists_mock, tasks_board_mock
+from app import admin_lists_mock, control_system_mock, tasks_board_mock
 from app.dashboard import build_dashboard_context
 from app.helpers.time_utils import today_local
 from app.login_errors import FORM_EXPIRED, MISSING_FIELDS, NOTICES
@@ -238,6 +238,42 @@ async def role_details(request: Request, role_id: str, authz=Depends(require_per
     return templates.TemplateResponse(
         "rollendetails.html",
         _build_template_context(request, user=authz.raw_user, authz=authz, role_id=role_id),
+    )
+
+
+@router.get("/controls", response_class=HTMLResponse)
+def controls(request: Request, mock: str | None = None, authz=Depends(require_login)):
+    # Bis die SD-API das Kontrollsystem liefert, gibt es die Seite nur als Mock (Entwicklungsinstanz).
+    scenario = control_system_mock.mock_scenario(mock)
+    if not scenario:
+        return RedirectResponse(url="/", status_code=307)
+    page = control_system_mock.page_context(scenario)
+    return templates.TemplateResponse(
+        "controls.html",
+        _build_template_context(
+            request, user=authz.raw_user, authz=authz,
+            controls_page=json.dumps(page, ensure_ascii=False).replace("</", "<\\/"),
+            controls_nav={"href": f"/controls?mock={scenario}", "count": control_system_mock.action_count(scenario)},
+        ),
+    )
+
+
+@router.get("/controls/{run_id}", response_class=HTMLResponse)
+def control_run(request: Request, run_id: int, mock: str | None = None, authz=Depends(require_login)):
+    # Kontrollfenster eines Laufs (eigener Tab, auch Nachweis); bis zur SD-API nur als Mock.
+    scenario = control_system_mock.mock_scenario(mock)
+    if not scenario:
+        return RedirectResponse(url="/", status_code=307)
+    detail = control_system_mock.run_detail(scenario, run_id)
+    page = {**control_system_mock.run_page_context(scenario), "run_id": run_id,
+            "control_type": detail["control_type"] if detail else None}
+    return templates.TemplateResponse(
+        "control_run.html",
+        _build_template_context(
+            request, user=authz.raw_user, authz=authz,
+            control_run=json.dumps(page, ensure_ascii=False).replace("</", "<\\/"),
+            controls_nav={"href": f"/controls?mock={scenario}", "count": control_system_mock.action_count(scenario)},
+        ),
     )
 
 

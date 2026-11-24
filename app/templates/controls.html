@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+
+{% set page_title = "Kontrollen" %}
+{% block body_class %}app-fixed app-fixed-flush app-fixed-until-900{% endblock %}
+{% block favicon %}/static/img/roles.png{% endblock %}
+
+{% block css %}
+<link rel="stylesheet" href="/static/css/detail.css?v={{ static_v }}">
+<link rel="stylesheet" href="/static/css/controls.css?v={{ static_v }}">
+{% endblock %}
+
+{% block scripts %}
+<script defer src="/static/js/controls_model.js?v={{ static_v }}"></script>
+<script defer src="/static/js/controls.js?v={{ static_v }}"></script>
+{% endblock %}
+
+{% block content %}
+<div class="ui-list-page ctl-page" id="controls-page">
+    <script type="application/json" id="controls-page-data">{{ controls_page | safe }}</script>
+
+    <header class="ui-page-toolbar">
+        <h1 class="ui-page-title">Kontrollen</h1>
+        <input type="search" id="ctl-search" class="ui-input ui-page-search" placeholder="Rolle, System, Kennung" aria-label="Kontrollen durchsuchen" autocomplete="off">
+        <div class="ui-segmented" id="ctl-type" role="group" aria-label="Kontrollart">
+            <button type="button" data-type="all">Alle</button>
+            <button type="button" data-type="ROLE">Rollen</button>
+            <button type="button" data-type="PROCESS">Prozesse</button>
+            <button type="button" data-type="SYSTEM">Systeme</button>
+        </div>
+        <button type="button" class="ui-tool-btn" id="ctl-only-mine" aria-pressed="false" hidden>Nur meine</button>
+
+        <div class="ui-toolbar-end">
+            <div class="ui-segmented" id="ctl-granularity" role="group" aria-label="Zeitachse">
+                <button type="button" data-granularity="quarter">Quartal</button>
+                <button type="button" data-granularity="year">Jahr</button>
+            </div>
+            <select class="ui-input ctl-persona" id="ctl-persona" aria-label="Mock-Persona" hidden></select>
+        </div>
+    </header>
+
+    <div class="ui-list-meta">
+        <div class="ui-quick-filters" id="ctl-quick" role="group" aria-label="Schnellfilter"></div>
+    </div>
+
+    <div class="ctl-timeline" id="ctl-timeline"></div>
+
+    <div class="ui-modal-overlay ui-sidepanel-overlay" id="ctl-panel-overlay" aria-hidden="true">
+        <div class="ui-modal ui-sidepanel dp-panel ctl-panel" role="dialog" aria-modal="true" aria-labelledby="ctl-panel-title">
+            <div class="ui-modal-header">
+                <div class="dp-panel-title">
+                    <span class="ui-section-kicker" id="ctl-panel-kicker"></span>
+                    <h2 id="ctl-panel-title"></h2>
+                    <span class="dp-ident" id="ctl-panel-ident"></span>
+                    <div class="dp-panel-chips" id="ctl-panel-chips"></div>
+                </div>
+                <button type="button" class="ui-icon-button" data-panel-close aria-label="Schließen">&times;</button>
+            </div>
+            <div class="ui-modal-body is-view" id="ctl-panel-body"></div>
+            <div class="ui-sidepanel-actions" id="ctl-panel-actions"></div>
+        </div>
+    </div>
+</div>
+{% endblock %}

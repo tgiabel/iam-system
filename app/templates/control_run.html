@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+
+{% set page_title = "Kontrolle" %}
+{% block body_class %}app-fixed app-fixed-flush app-fixed-until-900{% endblock %}
+{% block favicon %}/static/img/roles.png{% endblock %}
+
+{% block css %}
+<link rel="stylesheet" href="/static/css/controls.css?v={{ static_v }}">
+<link rel="stylesheet" href="/static/css/control_run.css?v={{ static_v }}">
+{% endblock %}
+
+{% block scripts %}
+<script defer src="/static/js/list_page.js?v={{ static_v }}"></script>
+<script defer src="/static/js/controls_model.js?v={{ static_v }}"></script>
+<script defer src="/static/js/control_run_model.js?v={{ static_v }}"></script>
+<script defer src="/static/js/control_process_model.js?v={{ static_v }}"></script>
+<script defer src="/static/js/control_role_model.js?v={{ static_v }}"></script>
+<script defer src="/static/js/control_run_process.js?v={{ static_v }}"></script>
+<script defer src="/static/js/control_run_role.js?v={{ static_v }}"></script>
+<script defer src="/static/js/control_run.js?v={{ static_v }}"></script>
+{% endblock %}
+
+{% block content %}
+<div class="ui-list-page ctr-page" id="control-run-page">
+    <script type="application/json" id="control-run-data">{{ control_run | safe }}</script>
+
+    <header class="ui-page-toolbar ctr-head" id="ctr-head">
+        <div class="ctr-title-block">
+            <div class="ctr-eyebrow"><span id="ctr-eyebrow"></span><select class="ctr-persona" id="ctr-persona" aria-label="Mock-Persona" hidden></select></div>
+            <h1 class="ui-page-title" id="ctr-title">Kontrolle</h1>
+        </div>
+        <span id="ctr-badge"></span>
+        <input type="search" id="ctr-search" class="ui-input ui-page-search" placeholder="Kennung, Name, PNR" aria-label="Positionen durchsuchen" autocomplete="off">
+        <div class="ui-toolbar-end">
+            <div class="ui-pop-wrap">
+                <button type="button" class="ui-icon-button ctr-head-btn" id="ctr-info-btn" aria-haspopup="true" aria-expanded="false" aria-controls="ctr-info-pop" aria-label="Laufinfos" title="Laufinfos">
+                    <svg class="ui-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.5h.01"/></svg>
+                </button>
+                <div class="ui-pop ctr-info-pop" id="ctr-info-pop" hidden></div>
+            </div>
+            <button type="button" class="ui-icon-button ctr-head-btn" id="ctr-print-btn" aria-label="Drucken" title="Drucken" hidden>
+                <svg class="ui-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9V4h10v5"/><rect x="4" y="9" width="16" height="7" rx="1.5"/><path d="M7 14h10v6H7z"/></svg>
+            </button>
+            <button type="button" class="ui-icon-button ctr-head-btn" id="ctr-more-btn" aria-haspopup="menu" aria-expanded="false" aria-label="Weitere Aktionen" title="Weitere Aktionen" hidden>
+                <svg class="ui-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></svg>
+            </button>
+        </div>
+    </header>
+
+    <div class="ui-list-meta ctr-meta" id="ctr-meta">
+        <div class="ui-quick-filters" id="ctr-quick" role="group" aria-label="Schnellfilter"></div>
+        <div class="ctr-progress" id="ctr-progress" hidden></div>
+        <div class="ui-pop-wrap" id="ctr-done-wrap" hidden>
+            <button type="button" class="ctr-done-badge" id="ctr-done-btn" aria-haspopup="true" aria-expanded="false" aria-controls="ctr-done-pop">
+                <svg class="ui-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12.3l2.8 2.8L16.2 9.6"/></svg>
+                <span id="ctr-done-label">Erledigt</span>
+            </button>
+            <div class="ui-pop ctr-info-pop" id="ctr-done-pop" hidden></div>
+        </div>
+        <button type="button" class="ui-icon-button ctr-complete-btn" id="ctr-complete-btn" aria-label="Abschließen" hidden>
+            <svg class="ui-icon-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5.5c0 4.2-2.9 7.8-7 9.5-4.1-1.7-7-5.3-7-9.5V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>
+        </button>
+    </div>
+
+    <div class="ctr-grid" id="ctr-grid">
+        <div class="ctr-grid-head" id="ctr-grid-head"></div>
+        <div class="ctr-scroll" id="ctr-scroll">
+            <div id="ctr-body"></div>
+        </div>
+        <div class="ctr-selbar" id="ctr-selbar" role="region" aria-label="Auswahl" hidden></div>
+    </div>
+
+    <dialog class="ui-dialog ctr-dialog" id="ctr-upload-dialog" aria-labelledby="ctr-upload-title">
+        <div class="ui-modal-header">
+            <h2 id="ctr-upload-title">Liste ersetzen</h2>
+            <button type="button" class="ui-icon-button" data-dialog-close aria-label="Schließen">&times;</button>
+        </div>
+        <div class="ui-modal-body" id="ctr-upload-dialog-body"></div>
+    </dialog>
+
+    <dialog class="ui-dialog ctr-dialog" id="ctr-complete-dialog" aria-labelledby="ctr-complete-title">
+        <div class="ui-modal-header">
+            <h2 id="ctr-complete-title">Kontrolle abschließen</h2>
+            <button type="button" class="ui-icon-button" data-dialog-close aria-label="Schließen">&times;</button>
+        </div>
+        <div class="ui-modal-body" id="ctr-complete-body"></div>
+        <div class="ui-modal-footer">
+            <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+            <button type="button" class="btn btn-primary" id="ctr-complete-submit">Abschließen</button>
+        </div>
+    </dialog>
+
+    <dialog class="ui-dialog ctr-dialog ctr-log-dialog" id="ctr-log-dialog" aria-labelledby="ctr-log-title">
+        <div class="ui-modal-header">
+            <div>
+                <h2 id="ctr-log-title">Verlauf</h2>
+                <p class="ctr-log-sub" id="ctr-log-sub"></p>
+            </div>
+            <button type="button" class="ui-icon-button" data-dialog-close aria-label="Schließen">&times;</button>
+        </div>
+        <div class="ctr-log-scroll" id="ctr-log-body" tabindex="0" aria-label="Aufgabenverlauf"></div>
+    </dialog>
+
+    <dialog class="ui-dialog ctr-dialog" id="ctr-mail-dialog" aria-labelledby="ctr-mail-title">
+        <div class="ui-modal-header">
+            <h2 id="ctr-mail-title">Anschreiben</h2>
+            <button type="button" class="ui-icon-button" data-dialog-close aria-label="Schließen">&times;</button>
+        </div>
+        <div class="ui-modal-body" id="ctr-mail-body"></div>
+        <div class="ui-modal-footer">
+            <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+            <button type="button" class="btn btn-primary" id="ctr-mail-submit">Senden</button>
+        </div>
+    </dialog>
+
+</div>
+{% endblock %}

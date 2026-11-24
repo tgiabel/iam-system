@@ -115,8 +115,10 @@ app.include_router(service_level_router, prefix="/api")
 app.include_router(dashboard_router, prefix="/api")
 app.include_router(token_deletions_report_router, prefix="/api")
 
-# Mock-Daten fuer das Dashboard-Design gibt es nur in der Entwicklungsinstanz.
+# Mock-Daten fuer Dashboard und Kontrollsystem gibt es nur in der Entwicklungsinstanz.
 if os.getenv("APP_ENV") == "development":
+    from app.routes.controls_mock import router as controls_mock_router
     from app.routes.dashboard_mock import router as dashboard_mock_router
 
     app.include_router(dashboard_mock_router, prefix="/api")
+    app.include_router(controls_mock_router, prefix="/api")

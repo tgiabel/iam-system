@@ -1,0 +1,2733 @@
+/* Kontrollfenster (/controls/<run_id>): Kopf, Schnellfilter, Diff-Tabelle Benutzerliste ↔ SOFA mit
+   Bearbeitungszeile. Rahmen, Tabellen, Chips und Dialoge aus ui.css; ctl-rows, ctl-progress, ctl-due aus controls.css.
+   Zeilenfarben sind aus deckenden Flächen gemischt (Servodata-Hintergrund). */
+
+.ctr-page {
+    --ctr-tone: transparent;
+    --ctr-tint: var(--ui-surface-card);
+    --ctr-hatch: var(--ui-surface-muted);
+}
+
+/* ---------- Kopf (eine Zeile wie die Verwaltungsseiten, Eyebrow über dem Titel) ---------- */
+
+.ctr-title-block {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+}
+
+.ctr-eyebrow {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: var(--ui-text-muted);
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    line-height: 1.3;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.ctr-eyebrow .ctl-due {
+    font-weight: 800;
+}
+
+/* Mock-Umschalter klein am Ende der Eyebrow, verdrängt nichts. */
+.ctr-persona {
+    padding: 0 0.2rem;
+    border: 1px dashed var(--ui-border-strong);
+    border-radius: 6px;
+    background: var(--ui-surface-card);
+    color: var(--ui-text-muted);
+    font: inherit;
+    letter-spacing: normal;
+    text-transform: none;
+    cursor: pointer;
+    flex: none;
+    width: auto;
+    max-width: 12rem;
+    height: auto;
+    min-height: 0;
+}
+
+.ctr-head #ctr-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    white-space: nowrap;
+}
+
+.ctr-head-btn {
+    width: 2.4rem;
+    height: 2.4rem;
+}
+
+/* Laufinfos am ⓘ: rechtsbündig unter dem Button. */
+.ctr-info-pop {
+    left: auto;
+    right: 0;
+    width: min(30rem, calc(100vw - 2rem));
+}
+
+.ctr-digest {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    margin-bottom: 0.3rem;
+}
+
+.ctr-digest .ctr-icon-btn {
+    flex: none;
+}
+
+.ctr-seal {
+    font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+    font-size: 0.82em;
+    overflow-wrap: anywhere;
+}
+
+/* ---------- Filterzeile: Schnellfilter (brechen nie um), rechts Fortschritt und Abschließen ---------- */
+
+.ctr-meta {
+    flex-wrap: nowrap;
+    align-items: center;
+    min-width: 0;
+    min-height: 2.6rem;
+}
+
+.ctr-meta .ui-quick-filters {
+    flex: 1 1 auto;
+    flex-wrap: nowrap;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.ctr-progress {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.3rem 0.4rem 0.3rem 0.8rem;
+    border: 1px solid var(--ui-border);
+    border-radius: 999px;
+    background: var(--ui-surface-card);
+}
+
+.ctr-progress[hidden] {
+    display: none;
+}
+
+.ctr-bar {
+    display: flex;
+    gap: 2px;
+    width: 13rem;
+    height: 0.6rem;
+    overflow: hidden;
+    border-radius: 999px;
+    background: var(--ui-surface-muted);
+}
+
+/* Farben wie die Statussymbole; offen ist der ungefüllte Rest und leuchtet nur beim Filter „Offen“ rot. */
+.ctr-seg {
+    --ctr-seg: var(--ui-green-text);
+    flex: 1 1 0;
+    min-width: 3px;
+    background: var(--ctr-seg);
+    transition: background-color 0.15s ease;
+}
+
+.ctr-seg.is-auto { --ctr-seg: color-mix(in srgb, var(--ui-green-text) 45%, var(--ui-surface-card)); }
+
+.ctr-seg.is-ok { --ctr-seg: var(--ui-green-text); }
+
+.ctr-seg.is-resolved { --ctr-seg: var(--ctr-orange); }
+
+.ctr-seg.is-initiated { --ctr-seg: var(--ui-purple-text); }
+
+.ctr-seg.is-info { --ctr-seg: var(--ui-blue-text); }
+
+.ctr-seg.is-open {
+    --ctr-seg: var(--ui-red-text);
+    background: var(--ui-surface-muted);
+}
+
+.ctr-bar.is-active .ctr-seg.is-dim {
+    background: color-mix(in srgb, var(--ctr-seg) 18%, var(--ui-surface-muted));
+}
+
+.ctr-bar.is-active .ctr-seg.is-open.is-dim {
+    background: var(--ui-surface-muted);
+}
+
+.ctr-bar.is-active .ctr-seg.is-lit {
+    background: var(--ctr-seg);
+}
+
+.ctr-progress-num {
+    min-width: 4.2rem;
+    color: var(--ui-text-muted);
+    font-size: 0.9rem;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    white-space: nowrap;
+}
+
+.ctr-progress-num strong {
+    color: var(--ui-text-strong);
+    font-size: 1rem;
+}
+
+/* Abgeschlossen: Badge statt Fortschrittsleiste, öffnet Siegel und Download. */
+#ctr-done-wrap[hidden] {
+    display: none;
+}
+
+.ctr-done-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-height: 2.4rem;
+    padding: 0.3rem 1rem 0.3rem 0.75rem;
+    border: 1px solid color-mix(in srgb, var(--ui-green-text) 35%, var(--ui-border));
+    border-radius: 999px;
+    background: var(--ui-green-bg);
+    color: var(--ui-green-text);
+    font: inherit;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.ctr-done-badge:hover,
+.ctr-done-badge[aria-expanded="true"] {
+    border-color: var(--ui-green-text);
+}
+
+.ctr-done-badge:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+}
+
+.ctr-done-badge .ui-icon-sm {
+    width: 1.15rem;
+    height: 1.15rem;
+}
+
+.ctr-archive-btn {
+    margin-top: 0.9rem;
+    text-decoration: none;
+}
+
+.ctr-complete-btn {
+    flex: none;
+    width: 2.4rem;
+    height: 2.4rem;
+}
+
+.ctr-complete-btn[aria-disabled="true"] {
+    background: var(--ui-surface-muted);
+    color: var(--ui-text-muted);
+    cursor: not-allowed;
+    transform: none;
+    box-shadow: none;
+}
+
+.ctr-complete-btn.is-ready {
+    border-color: var(--color-primary);
+    background: var(--color-primary);
+    color: var(--text-inverse);
+}
+
+/* ---------- Tabellenbereich: Kopf steht, nur der Körper scrollt ---------- */
+
+.ctr-grid {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.ctr-grid-head {
+    flex: none;
+    overflow: hidden;
+    scrollbar-gutter: stable;
+}
+
+.ctr-scroll {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: auto;
+    scrollbar-gutter: stable;
+    padding-bottom: 1.5rem;
+}
+
+.ctr-scroll > div {
+    display: flex;
+    flex-direction: column;
+    gap: 1.2rem;
+}
+
+.ctr-message {
+    padding: 1rem 0.25rem;
+    color: var(--ui-text-muted);
+}
+
+.ctr-print-head {
+    display: none;
+}
+
+/* ---------- Tabelle (eigenes Design, nicht ui-table-card) ----------
+   Spalte 1 (Status) liegt außerhalb der Karte auf dem Seitenhintergrund. Die Karte bilden die übrigen Zellen:
+   Kante links an der ersten, rechts an der letzten Zelle, Ecken am Kopf und an der letzten Zeile. */
+
+.ctr-table {
+    width: 100%;
+    min-width: 62rem;
+    border-collapse: separate;
+    border-spacing: 0;
+    table-layout: fixed;
+    text-align: left;
+}
+
+.ctr-col-mark { width: 2.6rem; }
+
+.ctr-col-line { width: 4rem; }
+
+.ctr-col-id { width: 11rem; }
+
+.ctr-col-break { width: 2.6rem; }
+
+.ctr-col-access { width: 12rem; }
+
+.ctr-col-actions { width: 6.4rem; }
+
+.ctr-table .ctr-mark {
+    padding: 0.5rem 0.35rem 0 0;
+    border: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    text-align: center;
+    vertical-align: top;
+}
+
+.ctr-table .ctr-edge-l,
+.ctr-table tbody td:nth-child(2) {
+    border-left: 1px solid var(--ui-border);
+}
+
+.ctr-table .ctr-edge-r,
+.ctr-table tbody td:last-child {
+    border-right: 1px solid var(--ui-border);
+}
+
+/* Kopf: je Seite ein getönter Block (System lila, SOFA blau wie die Seiten-Tags im Editor). */
+.ctr-table thead th {
+    --ctr-side-bg: var(--ui-blue-bg);
+    --ctr-side-text: var(--ui-blue-text);
+    padding: 0.4rem 0.9rem;
+    background: var(--ctr-side-bg);
+    color: var(--ui-text-strong);
+    font-size: 0.74rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    vertical-align: bottom;
+}
+
+.ctr-table thead .is-system {
+    --ctr-side-bg: var(--ui-purple-bg);
+    --ctr-side-text: var(--ui-purple-text);
+}
+
+.ctr-table .ctr-groups th:not(.ctr-mark, .ctr-seam) {
+    padding-top: 0.7rem;
+    padding-bottom: 0.1rem;
+    border-top: 1px solid var(--ui-border);
+    letter-spacing: normal;
+    text-transform: none;
+}
+
+.ctr-table .ctr-groups .ctr-edge-l {
+    border-top-left-radius: var(--ui-radius-lg);
+}
+
+.ctr-table .ctr-groups .ctr-edge-r {
+    border-top-right-radius: var(--ui-radius-lg);
+}
+
+/* Gruppenkopf: Systemname mittig, Umfang oben rechts. */
+.ctr-table .ctr-groups th.ctr-group {
+    position: relative;
+    text-align: center;
+}
+
+.ctr-group strong {
+    color: var(--ctr-side-text);
+    font-size: 1.22rem;
+    font-weight: 800;
+}
+
+.ctr-group-count {
+    position: absolute;
+    top: 0.55rem;
+    right: 0.9rem;
+    color: var(--ui-text-muted);
+    font-size: 0.82rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.ctr-table .ctr-cols th {
+    padding-top: 0.35rem;
+    padding-bottom: 0.45rem;
+    border-bottom: 2px solid var(--ctr-side-text);
+    color: var(--ui-text-muted);
+}
+
+.ctr-table thead .ui-table-sort-button:hover,
+.ctr-table thead .ui-table-sort-button:focus-visible {
+    color: var(--ctr-side-text);
+}
+
+.ctr-table thead .ui-table-sort-button:focus-visible {
+    outline-color: var(--ctr-side-text);
+}
+
+/* Diff-Spalte im Kopf: trennt die beiden Blöcke, sortiert nach Befund. */
+.ctr-table thead th.ctr-seam {
+    padding: 0 0 0.45rem;
+    border-bottom: 2px solid var(--ui-border);
+    background: var(--ui-surface-card);
+    color: var(--ui-text-muted);
+    text-align: center;
+}
+
+.ctr-seam .ui-table-sort-button {
+    justify-content: center;
+    min-height: 1.4rem;
+}
+
+th.ctr-seam[aria-sort="none"] .ui-table-sort-button [data-sort-indicator]::after {
+    content: "↕";
+    font-size: 0.8em;
+}
+
+/* Körper */
+.ctr-table tbody td {
+    padding: 0.55rem 0.9rem;
+    border-bottom: 1px solid var(--ui-border);
+    background: var(--ctr-tint);
+    vertical-align: top;
+    overflow-wrap: anywhere;
+}
+
+/* Letzte sichtbare Zeile (die Druckzeilen sind am Bildschirm ausgeblendet). */
+.ctr-table tbody tr:nth-last-child(1 of :not(.ctr-print-note)) > td:nth-child(2) {
+    border-bottom-left-radius: var(--ui-radius-lg);
+}
+
+.ctr-table tbody tr:nth-last-child(1 of :not(.ctr-print-note)) > td:last-child {
+    border-bottom-right-radius: var(--ui-radius-lg);
+}
+
+.ctr-table .ui-list-empty {
+    padding: 1.2rem 0.9rem;
+    color: var(--ui-text-muted);
+    text-align: center;
+}
+
+.ctr-uncovered thead .ctr-groups th:not(.ctr-mark) {
+    border-top-left-radius: var(--ui-radius-lg);
+    border-top-right-radius: var(--ui-radius-lg);
+}
+
+.ctr-ident {
+    white-space: nowrap;
+}
+
+.ctr-sub {
+    display: block;
+    margin-top: 0.1rem;
+    color: var(--ui-text-muted);
+    font-size: 0.82rem;
+    white-space: normal;
+}
+
+.ctr-person {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+}
+
+.ctr-diffword {
+    padding: 0 0.15rem;
+    border-radius: 4px;
+    background: var(--ui-orange-bg);
+    color: var(--ui-orange-text);
+    font-weight: 700;
+}
+
+.ctr-access {
+    font-weight: 600;
+}
+
+.ctr-access.is-revoked {
+    color: var(--ui-red-text);
+}
+
+.ctr-access.is-revocation_requested {
+    color: var(--ui-orange-text);
+}
+
+.ctr-access.is-requested {
+    color: var(--ui-blue-text);
+}
+
+.ctr-sign {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.45rem;
+    height: 1.45rem;
+    border-radius: 999px;
+    background: var(--ui-surface-muted);
+    color: var(--ui-text-muted);
+    font-weight: 700;
+    line-height: 1;
+}
+
+/* Leere Hälfte: schraffiert, mit dem Befund an der Stelle, an der etwas fehlt. */
+.ctr-gap {
+    background: repeating-linear-gradient(135deg, var(--ctr-hatch) 0 6px, var(--ctr-tint) 6px 12px) !important;
+}
+
+.ctr-gap-text {
+    display: inline-block;
+    padding: 0.05rem 0.5rem;
+    border-radius: 999px;
+    background: var(--ui-surface-card);
+    color: var(--ctr-tone);
+    font-weight: 700;
+}
+
+.ctr-row.is-decided .ctr-gap-text {
+    color: var(--ui-text-muted);
+}
+
+.ctr-gap-hint {
+    display: inline-block;
+    margin-left: 0.6rem;
+    color: var(--ui-text);
+    font-size: 0.85rem;
+}
+
+/* ---------- Status ganz links (nicht klickbar), Aktionen rechts (runde Buttons) ---------- */
+
+/* Diff-Spalte im Körper: Naht zwischen Liste und SOFA mit dem Befundzeichen. */
+.ctr-diff tbody td.ctr-gutter {
+    padding-inline: 0.2rem;
+    border-left: 1px solid var(--ui-border);
+    border-right: 1px solid var(--ui-border);
+    background: var(--ui-surface-card);
+    text-align: center;
+}
+
+.ctr-uncovered tbody td.ctr-gutter {
+    padding-inline: 0.2rem;
+    text-align: center;
+}
+
+/* Statussymbole: nur das Symbol in Farbe, ohne Fläche oder Rahmen; nicht klickbar. */
+.ctr-mark-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.6rem;
+    height: 1.6rem;
+}
+
+.ctr-mark-icon .ui-icon-sm {
+    width: 1.25rem;
+    height: 1.25rem;
+    stroke-width: 2.4;
+}
+
+.ctr-mark-icon.is-auto,
+.ctr-mark-icon.is-ok { color: var(--ui-green-text); }
+
+.ctr-mark-icon.is-resolved { color: var(--ctr-orange); }
+
+.ctr-mark-icon.is-initiated,
+.ctr-mark-icon.is-assist { color: var(--ui-purple-text); }
+
+.ctr-row > td.ctr-mark {
+    cursor: default;
+}
+
+.ctr-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.35rem;
+}
+
+.ctr-icon-btn {
+    width: 2rem;
+    height: 2rem;
+    flex: none;
+    color: var(--ui-text-muted);
+}
+
+.ctr-icon-btn:hover {
+    color: var(--ui-text-strong);
+}
+
+.ctr-icon-btn.is-primary {
+    border-color: var(--color-primary);
+    color: var(--color-primary);
+}
+
+/* Warndreieck an abgeglichenen Zeilen: Auffälligkeit erfassen. */
+.ctr-icon-btn.is-warn:hover,
+.ctr-icon-btn.is-warn:focus-visible {
+    color: var(--ui-orange-text);
+}
+
+/* Zustände der Zeile: Farbkante links, beide Hälften getönt; Trennlinie zwischen den Zeilen. */
+.ctr-row > td:nth-child(2) {
+    box-shadow: inset 3px 0 0 var(--ctr-tone);
+}
+
+:is(.ctr-row, .ctr-panel-row).tone-error {
+    --ctr-tone: var(--ui-red-text);
+    --ctr-tint: color-mix(in srgb, var(--ui-red-bg) 55%, var(--ui-surface-card));
+    --ctr-hatch: var(--ui-red-bg);
+}
+
+:is(.ctr-row, .ctr-panel-row).tone-warning {
+    --ctr-tone: var(--ctr-orange);
+}
+
+:is(.ctr-row, .ctr-panel-row).tone-info {
+    --ctr-tone: var(--ui-blue-text);
+    --ctr-tint: color-mix(in srgb, var(--ui-blue-bg) 60%, var(--ui-surface-card));
+    --ctr-hatch: var(--ui-blue-bg);
+}
+
+:is(.ctr-row, .ctr-panel-row).tone-success {
+    --ctr-tone: var(--ui-green-text);
+}
+
+.ctr-row.tone-error .ctr-sign {
+    background: var(--ui-red-bg);
+    color: var(--ui-red-text);
+}
+
+.ctr-row.tone-warning .ctr-sign {
+    background: var(--ui-orange-bg);
+    color: var(--ui-orange-text);
+}
+
+.ctr-row.tone-info .ctr-sign {
+    background: var(--ui-blue-bg);
+    color: var(--ui-blue-text);
+}
+
+.ctr-row.tone-success .ctr-sign {
+    background: var(--ui-green-bg);
+    color: var(--ui-green-text);
+}
+
+.ctr-row {
+    cursor: pointer;
+}
+
+.ctr-table tbody tr.ctr-row:hover > td:not(.ctr-gutter, .ctr-mark) {
+    background: color-mix(in srgb, var(--ctr-tint) 88%, var(--ui-surface-soft));
+}
+
+.ctr-row:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: -2px;
+}
+
+.ctr-table tbody tr.ctr-row.is-open > td {
+    border-bottom-color: transparent;
+}
+
+/* ---------- Aufgeklappte Zeile: ohne eigene Karte, direkt im getönten Raum unter der Zeile ---------- */
+
+/* Eigene, etwas dunklere Fläche mit Schatten oben, damit sich der Bereich von der Zeile absetzt. */
+.ctr-table tbody tr.ctr-panel-row > td:not(.ctr-mark) {
+    --ctr-panel-shadow: 0 0 0 transparent;
+    padding: 0.7rem 1.3rem;
+    border-bottom: 0;
+    background: color-mix(in srgb, var(--ctr-tint) 55%, var(--ui-surface-muted));
+    box-shadow: var(--ctr-panel-shadow);
+    white-space: normal;
+    cursor: default;
+}
+
+.ctr-table tbody tr.ctr-panel-row.is-first > td:not(.ctr-mark) {
+    --ctr-panel-shadow: inset 0 8px 8px -8px rgba(15, 23, 42, 0.22);
+    padding-top: 1.1rem;
+    border-top: 1px solid var(--ui-border);
+}
+
+.ctr-table tbody tr.ctr-panel-row.is-last > td:not(.ctr-mark) {
+    padding-bottom: 1.2rem;
+    border-bottom: 1px solid var(--ui-border);
+}
+
+.ctr-table tbody tr.ctr-panel-row > td:nth-child(2) {
+    box-shadow: inset 3px 0 0 var(--ctr-tone), var(--ctr-panel-shadow);
+}
+
+/* ✓ neben der erledigten Einrichtungsaufgabe. */
+.ctr-verdict-icon {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.4rem;
+    height: 2.4rem;
+    border-radius: 999px;
+}
+
+.ctr-verdict-icon .ui-icon-sm {
+    width: 1.35rem;
+    height: 1.35rem;
+    stroke-width: 2.2;
+}
+
+/* Details, unten: Befund → Maßnahme → Kommentar als beschriftete Schritte, getrennt durch eine Linie. */
+.ctr-table tbody tr.ctr-panel-row > td.ctr-assess-cell {
+    padding-top: 0;
+}
+
+.ctr-assess {
+    display: flex;
+    align-items: flex-start;
+    gap: 1.5rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--ui-border);
+}
+
+.ctr-assess-grid {
+    flex: 1 1 auto;
+    display: grid;
+    grid-template-columns: 6.5rem 1.8rem minmax(0, 1fr);
+    align-items: start;
+    gap: 0.75rem 0.7rem;
+    min-width: 0;
+}
+
+.ctr-assess-label {
+    padding-top: 0.2rem;
+    color: var(--ui-text-muted);
+    font-size: 0.78rem;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+}
+
+.ctr-assess-icon {
+    --ctr-a: var(--ui-text-muted);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.8rem;
+    height: 1.8rem;
+    margin-top: -0.15rem;
+    border-radius: 999px;
+    color: var(--ctr-a);
+    background: color-mix(in srgb, var(--ctr-a) 12%, transparent);
+}
+
+.ctr-assess-icon:empty {
+    background: none;
+}
+
+.ctr-assess-icon.tone-error { --ctr-a: var(--ui-red-text); }
+.ctr-assess-icon.tone-success { --ctr-a: var(--ui-green-text); }
+.ctr-assess-icon.tone-warning { --ctr-a: var(--ctr-orange); }
+.ctr-assess-icon.tone-purple { --ctr-a: var(--ui-purple-text); }
+.ctr-assess-icon.tone-info { --ctr-a: var(--ui-blue-text); }
+
+.ctr-assess-icon .ui-icon-sm {
+    width: 1.1rem;
+    height: 1.1rem;
+    stroke-width: 2.2;
+}
+
+.ctr-assess-value {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    min-width: 0;
+}
+
+.ctr-assess-title {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    color: var(--ui-text-strong);
+    font-weight: 700;
+}
+
+.ctr-assess-meta {
+    color: var(--ui-text-muted);
+    font-size: 0.86rem;
+}
+
+.ctr-assess-text {
+    margin: 0;
+    color: var(--ui-text-strong);
+    white-space: pre-wrap;
+}
+
+.ctr-assess-end {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+}
+
+.ctr-btn-sm {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-height: 2.2rem;
+    padding: 0.3rem 0.9rem;
+}
+
+/* Zitate: Begründung und Auffälligkeit, eingerückt unter dem Satz. */
+.ctr-quote {
+    margin: 0.8rem 0 0 3.3rem;
+    padding: 0.55rem 0.9rem;
+    border-left: 3px solid var(--ui-border-strong);
+    border-radius: 0 var(--ui-radius-sm) var(--ui-radius-sm) 0;
+    background: var(--ui-surface-card);
+}
+
+.ctr-quote.is-flag {
+    border-left-color: var(--ctr-orange);
+}
+
+.ctr-step > .ctr-quote {
+    margin: 0;
+}
+
+.ctr-quote-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    color: var(--ui-text-muted);
+    font-size: 0.78rem;
+    font-weight: 700;
+}
+
+.ctr-quote.is-flag .ctr-quote-label {
+    color: var(--ui-orange-text);
+}
+
+.ctr-quote-label .ui-icon-sm {
+    width: 0.95rem;
+    height: 0.95rem;
+}
+
+.ctr-quote p {
+    margin: 0.2rem 0 0;
+    color: var(--ui-text-strong);
+    white-space: pre-wrap;
+}
+
+/* Details, unten: Nachweis links und Verlauf rechts, jeweils unter ihrer Tabellenhälfte. */
+.ctr-origin-head {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    margin: 0 0 0.7rem;
+    font-size: 0.8rem;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+}
+
+.ctr-origin-head.is-system { color: var(--ui-purple-text); }
+.ctr-origin-head.is-sofa { color: var(--ui-blue-text); }
+
+.ctr-origin-head .ui-icon-sm {
+    width: 1rem;
+    height: 1rem;
+}
+
+.ctr-origin-empty {
+    margin: 0;
+    color: var(--ui-text-muted);
+    font-style: italic;
+}
+
+.ctr-origin-note {
+    margin: 0 0 0.6rem;
+    color: var(--ui-text);
+    font-size: 0.9rem;
+}
+
+/* Angaben als Liste: Beschriftung links, Wert rechts, ohne Rahmen. */
+.ctr-facts {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 0.3rem 1.1rem;
+    margin: 0;
+    font-size: 0.9rem;
+}
+
+.ctr-facts dt {
+    color: var(--ui-text-muted);
+}
+
+.ctr-facts dd {
+    margin: 0;
+    color: var(--ui-text-strong);
+    overflow-wrap: anywhere;
+}
+
+/* Abgeglichen, rechte Hälfte: ✓ und daneben die erledigte Aufgabe. */
+.ctr-grant {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.9rem;
+}
+
+.ctr-grant .ctr-verdict-icon {
+    background: var(--ui-green-bg);
+    color: var(--ui-green-text);
+}
+
+.ctr-grant-title {
+    margin: 0.35rem 0 0.5rem;
+    color: var(--ui-text-strong);
+}
+
+/* Zeitleiste: Datum links, Punkt auf einer Linie, Ereignis mit Aufgabe rechts. */
+.ctr-timeline {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.ctr-ev {
+    --ctr-ev: var(--ui-green-text);
+    position: relative;
+    display: grid;
+    grid-template-columns: 6.6rem minmax(0, 1fr);
+    gap: 1.1rem;
+    padding-bottom: 0.85rem;
+}
+
+.ctr-ev:last-child {
+    padding-bottom: 0;
+}
+
+.ctr-ev.is-request { --ctr-ev: var(--ui-blue-text); }
+.ctr-ev.is-revoke { --ctr-ev: var(--ctr-orange); }
+.ctr-ev.is-exit { --ctr-ev: var(--ui-text-muted); }
+.ctr-ev.is-task { --ctr-ev: var(--ui-purple-text); }
+
+.ctr-ev::before {
+    content: "";
+    position: absolute;
+    top: 0.35rem;
+    left: 6.85rem;
+    width: 0.6rem;
+    height: 0.6rem;
+    border-radius: 999px;
+    background: var(--ctr-ev);
+    box-shadow: 0 0 0 3px var(--ui-surface-card);
+}
+
+.ctr-ev:not(:last-child)::after {
+    content: "";
+    position: absolute;
+    top: 1.1rem;
+    bottom: 0.1rem;
+    left: calc(7.15rem - 1px);
+    width: 2px;
+    background: var(--ui-border);
+}
+
+.ctr-ev time {
+    color: var(--ui-text-muted);
+    font-size: 0.86rem;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    white-space: nowrap;
+}
+
+.ctr-ev > div {
+    padding-left: 0.6rem;
+}
+
+.ctr-ev strong {
+    color: var(--ui-text-strong);
+}
+
+.ctr-ev-detail {
+    color: var(--ui-text);
+}
+
+.ctr-task {
+    display: block;
+    margin-top: 0.2rem;
+    color: var(--ui-text);
+    font-size: 0.88rem;
+}
+
+.ctr-task-no {
+    font-weight: 700;
+}
+
+.ctr-task-meta {
+    margin-left: 0.3rem;
+    color: var(--ui-text-muted);
+}
+
+.ctr-task-meta::before {
+    content: "· ";
+}
+
+.ctr-link {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--color-primary);
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.ctr-link:hover {
+    text-decoration: underline;
+}
+
+.ctr-step-ctx {
+    color: var(--ui-text);
+    font-size: 0.9rem;
+}
+
+.ctr-step-ctx .ctr-task {
+    display: inline;
+    margin: 0;
+}
+
+/* Bearbeiten in zwei Schritten im selben Raum: Maßnahme wählen → Angaben. */
+.ctr-step {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.ctr-step.is-forward {
+    animation: ctr-from-right 0.18s ease-out;
+}
+
+.ctr-step.is-back {
+    animation: ctr-from-left 0.18s ease-out;
+}
+
+@keyframes ctr-from-right {
+    from { transform: translateX(1.5rem); opacity: 0; }
+}
+
+@keyframes ctr-from-left {
+    from { transform: translateX(-1.5rem); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ctr-step.is-forward,
+    .ctr-step.is-back {
+        animation: none;
+    }
+}
+
+.ctr-step-head {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.6rem 1.1rem;
+    color: var(--ui-text-strong);
+}
+
+.ctr-step-title {
+    color: var(--ui-text-muted);
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+}
+
+/* Felder im Bearbeiten-Schritt flacher als Standardfelder. */
+.ctr-step .ui-input,
+.ctr-step .ui-textarea {
+    padding-block: 0.5rem;
+    min-height: 2.5rem;
+}
+
+.ctr-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.25rem 0.7rem 0.25rem 0.5rem;
+    border: 1px solid var(--ui-border);
+    border-radius: 999px;
+    background: var(--ui-surface-card);
+    color: var(--ui-text);
+    font: inherit;
+    font-size: 0.86rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.ctr-back:hover {
+    border-color: var(--color-primary);
+    color: var(--color-primary);
+}
+
+.ctr-quick {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--color-primary);
+    font: inherit;
+    font-size: 0.88rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.ctr-quick:hover {
+    text-decoration: underline;
+}
+
+/* Kommentar und Buttons in einer Zeile. */
+.ctr-ed-bottom {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.8rem;
+}
+
+.ctr-ed-bottom .ctr-ref {
+    flex: 0 0 15rem;
+}
+
+.ctr-comment {
+    flex: 1 1 auto;
+    field-sizing: content;
+    max-height: 8rem;
+    resize: vertical;
+}
+
+.ctr-ed-actions {
+    flex: none;
+    display: flex;
+    gap: 0.5rem;
+}
+
+.ctr-ed-actions .btn {
+    min-height: 2.5rem;
+    padding-block: 0.4rem;
+}
+
+.ctr-step-title .ui-icon-sm {
+    width: 1rem;
+    height: 1rem;
+    margin-right: 0.3rem;
+    vertical-align: -0.15rem;
+}
+
+.ctr-ed-error:empty {
+    display: none;
+}
+
+.ctr-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.7rem;
+}
+
+.ctr-option {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.6rem 1rem;
+    border: 1px solid var(--ui-border);
+    border-radius: 10px;
+    background: var(--ui-surface-card);
+    color: var(--ui-text-strong);
+    font: inherit;
+    font-size: 0.93rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.ctr-option:hover {
+    border-color: var(--color-primary);
+}
+
+.ctr-option[aria-pressed="true"] {
+    border-color: var(--color-primary);
+    background: var(--ui-surface-soft);
+    box-shadow: inset 0 0 0 1px var(--color-primary);
+    color: var(--color-primary);
+}
+
+.ctr-option:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+}
+
+.ctr-side {
+    padding: 0 0.45rem;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    line-height: 1.5;
+}
+
+.ctr-side.is-sofa {
+    background: var(--ui-blue-bg);
+    color: var(--ui-blue-text);
+}
+
+.ctr-side.is-system {
+    background: var(--ui-purple-bg);
+    color: var(--ui-purple-text);
+}
+
+.ctr-side.is-ok {
+    background: var(--ui-green-bg);
+    color: var(--ui-green-text);
+}
+
+.ctr-ed-line {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+}
+
+.ctr-ed-label {
+    color: var(--ui-text-muted);
+    font-size: 0.88rem;
+}
+
+/* Stand bzw. Maßnahme links über den Feldern, eingeleitet/behoben direkt am Label. */
+.ctr-ed-status .ctr-ed-label {
+    min-width: 4.5rem;
+    font-size: 0.74rem;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+}
+
+.ctr-step .ui-segmented {
+    flex: none;
+}
+
+.ctr-step .ui-segmented button,
+.ctr-ed-actions .btn {
+    white-space: nowrap;
+}
+
+.ctr-cands {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+}
+
+.ctr-cand {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.4rem 0.65rem;
+    border: 1px dashed var(--ui-border-strong);
+    border-radius: 10px;
+    background: var(--ui-surface-card);
+    color: var(--ui-text-strong);
+    font: inherit;
+    font-size: 0.9rem;
+    cursor: pointer;
+}
+
+.ctr-cand:hover {
+    border-style: solid;
+    border-color: var(--color-primary);
+}
+
+.ctr-check {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: var(--ui-text-strong);
+    cursor: pointer;
+}
+
+.ctr-ed-error {
+    margin: 0;
+    color: var(--ui-red-text);
+    font-size: 0.9rem;
+}
+
+/* ---------- Upload, Dialoge ---------- */
+
+.ctr-upload-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.8rem;
+    max-width: 44rem;
+    padding: 1.2rem 1.4rem;
+}
+
+.ctr-upload-card h2 {
+    margin: 0;
+    font-size: 1.1rem;
+}
+
+.ctr-upload {
+    display: flex;
+    flex-direction: column;
+    gap: 0.7rem;
+}
+
+.ctr-upload-fields {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(10rem, 1fr);
+    gap: 0.8rem;
+}
+
+.ctr-upload-fields .ui-field-label {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+}
+
+.ctr-upload-actions {
+    display: flex;
+    justify-content: flex-end;
+}
+
+.ctr-warn {
+    margin: 0;
+    color: var(--ui-red-text);
+    font-weight: 700;
+}
+
+.ctr-error-list {
+    max-height: 12rem;
+    margin: 0.3rem 0 0;
+    padding-left: 1.2rem;
+    overflow-y: auto;
+    color: var(--ui-text);
+    font-size: 0.9rem;
+}
+
+.ctr-dialog {
+    width: min(600px, calc(100vw - 2rem));
+}
+
+.ctr-recipients {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+/* Nachrichten: fester Block oben im Feld, eigener Text darunter, wie eine Nachricht mit Vorspann. */
+.ctr-compose {
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+}
+
+.ctr-compose-row {
+    display: grid;
+    grid-template-columns: 4.5rem minmax(0, 1fr);
+    align-items: center;
+    gap: 0.9rem;
+}
+
+.ctr-compose-row > span {
+    color: var(--ui-text-muted);
+    font-size: 0.88rem;
+}
+
+.ctr-compose-row .ui-segmented {
+    justify-self: start;
+}
+
+.ctr-compose-row .ui-segmented button {
+    white-space: nowrap;
+}
+
+.ctr-compose-msg {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--ui-border);
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-surface-card);
+    overflow: hidden;
+}
+
+.ctr-compose-msg:focus-within {
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 18%, var(--ui-surface-card));
+}
+
+.ctr-compose-block {
+    margin: 0;
+    padding: 0.75rem 0.9rem;
+    border-bottom: 1px dashed var(--ui-border);
+    background: var(--ui-surface-muted);
+    color: var(--ui-text);
+    cursor: default;
+    user-select: text;
+}
+
+.ctr-compose-text {
+    min-height: 6rem;
+    padding: 0.75rem 0.9rem;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: var(--ui-text-strong);
+    font: inherit;
+    resize: vertical;
+}
+
+.ctr-compose-foot {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.4rem 0.9rem;
+    border-top: 1px solid var(--ui-border);
+    color: var(--ui-text-muted);
+    font-size: 0.8rem;
+}
+
+.ctr-compose-link {
+    overflow-wrap: anywhere;
+}
+
+.ctr-compose-hint {
+    margin: 0;
+    color: var(--ui-text-muted);
+    font-size: 0.88rem;
+}
+
+.ctr-print-note {
+    display: none;
+}
+
+/* ---------- Schmal ---------- */
+
+/* ---------- Prozesskontrolle: eine Zeile je Entzugsprozess ---------- */
+
+.ctr-col-process { width: 17rem; }
+
+.ctr-col-due { width: 7.5rem; }
+
+.ctr-col-tasks { width: 12rem; }
+
+.ctr-col-check { width: 11rem; }
+
+.ctr-pid {
+    color: var(--ui-text-muted);
+    font-size: 0.82rem;
+}
+
+.ctr-missing {
+    color: var(--ui-red-text);
+    font-weight: 600;
+}
+
+/* Je Entzug ein Kästchen: grün fristgerecht, orange verspätet, rot offen und überfällig, blau offen, grau storniert. */
+.ctr-pips {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 3px;
+    max-width: 100%;
+    vertical-align: middle;
+}
+
+.ctr-pip {
+    --ctr-pip: var(--ui-green-text);
+    display: inline-block;
+    width: 0.72rem;
+    height: 0.72rem;
+    border: 1.5px solid var(--ctr-pip);
+    border-radius: 3px;
+    background: var(--ctr-pip);
+}
+
+.ctr-pip.is-late { --ctr-pip: var(--ctr-orange); }
+
+.ctr-pip.is-overdue { --ctr-pip: var(--ui-red-text); }
+
+.ctr-pip.is-open {
+    --ctr-pip: var(--ui-blue-text);
+    background: transparent;
+}
+
+/* Storniert: blass durchgestrichen; ohne Frist: grau. */
+.ctr-pip.is-cancelled {
+    --ctr-pip: var(--ui-grey-text);
+    opacity: 0.45;
+    background: linear-gradient(to top right, transparent 44%, var(--ctr-pip) 44% 56%, transparent 56%);
+}
+
+.ctr-pip.is-unknown {
+    --ctr-pip: var(--ui-grey-text);
+}
+
+.ctr-prechecked {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    color: var(--ui-green-text);
+    font-weight: 600;
+}
+
+.ctr-prechecked .ui-icon-sm {
+    width: 1rem;
+    height: 1rem;
+    stroke-width: 2.4;
+}
+
+.ctr-finding {
+    color: var(--ui-red-text);
+    font-weight: 700;
+}
+
+.ctr-row.is-decided .ctr-finding {
+    color: var(--ui-text-strong);
+    font-weight: 600;
+}
+
+/* Vorprüfung: je Punkt Symbol, Beschriftung, Ergebnis. */
+.ctr-checks {
+    display: grid;
+    grid-template-columns: 1.2rem max-content minmax(0, 1fr);
+    gap: 0.35rem 0.6rem;
+    margin: 0 0 0.9rem;
+    padding: 0;
+    list-style: none;
+    font-size: 0.9rem;
+}
+
+.ctr-chk {
+    display: contents;
+}
+
+.ctr-chk-icon {
+    --ctr-chk: var(--ui-green-text);
+    display: inline-flex;
+    padding-top: 0.1rem;
+    color: var(--ctr-chk);
+}
+
+.ctr-chk-icon .ui-icon-sm {
+    width: 1.05rem;
+    height: 1.05rem;
+    stroke-width: 2.4;
+}
+
+.ctr-chk.is-fail .ctr-chk-icon { --ctr-chk: var(--ui-red-text); }
+
+.ctr-chk.is-hint .ctr-chk-icon { --ctr-chk: var(--ctr-orange); }
+
+.ctr-chk-label {
+    color: var(--ui-text-muted);
+}
+
+.ctr-chk-text {
+    color: var(--ui-text-strong);
+}
+
+.ctr-chk.is-fail .ctr-chk-text {
+    color: var(--ui-red-text);
+    font-weight: 600;
+}
+
+.ctr-chk-quote {
+    display: block;
+    margin-top: 0.15rem;
+    color: var(--ui-text);
+    font-style: italic;
+    font-weight: 400;
+}
+
+/* Entzüge des Prozesses: kompakte Liste ohne Kartenrahmen. */
+.ctr-tasks {
+    display: grid;
+    grid-template-columns: 1.9rem minmax(0, 1.4fr) max-content minmax(0, 1fr) 2.4rem;
+    font-size: 0.88rem;
+}
+
+.ctr-tasks-row {
+    display: contents;
+}
+
+.ctr-tasks-row > span {
+    padding: 0.35rem 0.8rem 0.35rem 0;
+    border-top: 1px solid var(--ui-border);
+}
+
+.ctr-tasks-row.is-head > span {
+    padding-top: 0;
+    border-top: 0;
+    color: var(--ui-text-muted);
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+}
+
+.ctr-tasks-row > span:first-child {
+    padding-top: 0.55rem;
+}
+
+/* Ein Entzug ist anklickbar (Verlauf); das Symbol am Ende erscheint beim Überfahren und bleibt, solange offen. */
+.ctr-tasks-row:not(.is-head) {
+    cursor: pointer;
+}
+
+.ctr-tasks-row:not(.is-head):hover > span {
+    background: color-mix(in srgb, var(--ui-surface-card) 70%, transparent);
+}
+
+.ctr-tasks-row > .ctr-tasks-tool {
+    padding: 0.15rem 0;
+    text-align: right;
+}
+
+/* Flaches Verlaufssymbol, nur beim Überfahren (Touch: immer). */
+.ctr-log-btn {
+    color: var(--ui-text-muted);
+    opacity: 0;
+    transition: opacity 0.12s, background-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.ctr-log-btn .ui-icon-sm {
+    width: 1rem;
+    height: 1rem;
+}
+
+.ctr-tasks-row:hover .ctr-log-btn,
+.ctr-log-btn:focus-visible {
+    opacity: 1;
+}
+
+@media (hover: none) {
+    .ctr-log-btn {
+        opacity: 1;
+    }
+}
+
+/* ---------- Verlauf einer Entzugsaufgabe (Modal) ----------
+   Zeitleiste nach dem Vorbild des Verlaufs im Aufgabenmodal (tasks_board.css, .tb-timeline), dazu die Marken
+   Frist (rot) und Stichtag der Kontrolle (blau). */
+
+.ctr-log-dialog {
+    width: min(480px, calc(100vw - 2rem));
+}
+
+.ctr-log-dialog .ui-modal-header {
+    padding-bottom: 0.9rem;
+    border-bottom: 1px solid var(--ui-border);
+}
+
+.ctr-log-dialog h2 {
+    margin: 0;
+}
+
+.ctr-log-sub {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.5rem;
+    margin: 0.35rem 0 0;
+    color: var(--ui-text-strong);
+    font-size: 0.88rem;
+}
+
+.ctr-log-sub > span:last-child {
+    flex-basis: 100%;
+    color: var(--ui-text-muted);
+}
+
+.ctr-log-scroll {
+    max-height: min(32rem, calc(100dvh - 12rem));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0.8rem 1.5rem 1.4rem;
+    background: var(--ui-surface-soft);
+    scrollbar-gutter: stable;
+}
+
+.ctr-log-scroll:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: -3px;
+}
+
+.ctr-tl {
+    --ctr-tl-line: 2px;
+    --ctr-tl-dot: 8px;
+    margin: 0;
+    padding: 0 0 0 0.5rem;
+    list-style: none;
+}
+
+.ctr-tl > li {
+    background-image: linear-gradient(var(--ui-border-strong), var(--ui-border-strong));
+    background-size: var(--ctr-tl-line) 100%;
+    background-position: left top;
+    background-repeat: no-repeat;
+}
+
+.ctr-tl-day {
+    padding: 0.6rem 0 0.85rem;
+    color: var(--ui-text-muted);
+    font-size: 0.76rem;
+    font-weight: 600;
+    text-align: center;
+}
+
+.ctr-tl-entry {
+    --ctr-tl-dot-color: var(--ui-border-strong);
+    position: relative;
+    padding: 0.35rem 0 1.2rem 1.1rem;
+}
+
+.ctr-tl-entry::before {
+    content: "";
+    position: absolute;
+    top: 0.8rem;
+    left: calc((var(--ctr-tl-line) - var(--ctr-tl-dot)) / 2);
+    width: var(--ctr-tl-dot);
+    height: var(--ctr-tl-dot);
+    border-radius: 50%;
+    background: var(--ctr-tl-dot-color);
+}
+
+.ctr-tl > li:last-child {
+    padding-bottom: 0.25rem;
+    background-size: var(--ctr-tl-line) calc(0.8rem + var(--ctr-tl-dot) / 2);
+}
+
+.ctr-tl-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.5rem;
+    color: var(--ui-text-muted);
+    font-size: 0.83rem;
+}
+
+.ctr-tl-heading > span {
+    min-width: 0;
+}
+
+.ctr-tl-heading strong {
+    color: var(--ui-text);
+    font-size: 0.92rem;
+    font-weight: 650;
+    overflow-wrap: anywhere;
+}
+
+.ctr-tl-action {
+    display: block;
+    margin-top: 0.08rem;
+    color: var(--ui-text-muted);
+    font-size: 0.78rem;
+}
+
+.ctr-tl-heading time {
+    flex: none;
+    font-size: 0.76rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.ctr-tl-entry > p {
+    margin: 0.4rem 0 0;
+    color: var(--ui-text);
+    font-size: 0.94rem;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.ctr-tl-entry.has-comment::before {
+    --ctr-tl-dot-color: var(--color-primary);
+}
+
+.ctr-tl-entry.has-comment > p:first-of-type {
+    padding: 0.65rem 0.8rem;
+    border: 1px solid var(--ui-border);
+    border-radius: 0 12px 12px 12px;
+    background: var(--ui-surface-card);
+}
+
+.ctr-tl-entry > .ctr-tl-mail {
+    color: var(--ui-text-muted);
+    font-size: 0.84rem;
+}
+
+.ctr-tl-entry.is-error {
+    --ctr-tl-dot-color: var(--ui-red-text);
+}
+
+.ctr-tl-entry.is-error > p {
+    color: var(--ui-red-text);
+}
+
+/* Nach der Frist: Uhrzeit und Punkt orange. Nach dem Stichtag (Stand heute): blasser. */
+.ctr-tl-entry.is-late {
+    --ctr-tl-dot-color: var(--ctr-orange);
+}
+
+.ctr-tl-entry.is-late time {
+    color: var(--ui-orange-text);
+    font-weight: 700;
+}
+
+.ctr-tl-entry.is-after {
+    opacity: 0.7;
+}
+
+/* Marken Frist und Stichtag: Trenner über die Linie, gestrichelt in ihrer Farbe. */
+.ctr-tl-mark {
+    --ctr-mark: var(--ui-red-text);
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.4rem 0 0.9rem;
+    color: var(--ctr-mark);
+    font-size: 0.76rem;
+    font-weight: 700;
+    text-align: center;
+}
+
+.ctr-tl-mark::before,
+.ctr-tl-mark::after {
+    content: "";
+    flex: 1;
+    border-top: 1.5px dashed var(--ctr-mark);
+}
+
+.ctr-tl-mark small {
+    display: block;
+    color: var(--ui-text-muted);
+    font-weight: 400;
+}
+
+.ctr-tl-mark.is-freeze {
+    --ctr-mark: var(--ui-blue-text);
+}
+
+.ctr-log-note {
+    margin: 0.3rem 0;
+    color: var(--ui-text-muted);
+}
+
+.ctr-log-note.is-error {
+    color: var(--ui-red-text);
+}
+
+.ctr-tasks .ctr-tasks-due {
+    white-space: nowrap;
+}
+
+.ctr-tasks .ui-chip {
+    margin-left: 0.25rem;
+}
+
+.ctr-tag {
+    padding: 0 0.4rem;
+    border-radius: 999px;
+    background: var(--ui-grey-bg);
+    color: var(--ui-grey-text);
+    font-size: 0.72rem;
+    font-weight: 700;
+}
+
+.ctr-now.is-done {
+    color: var(--ui-green-text);
+    font-weight: 600;
+}
+
+/* Ursache einer Verspätung als Seiten-Tag (statt SOFA/System). */
+.ctr-side.is-notice {
+    background: var(--ui-accent-bg);
+    color: var(--ui-accent-text);
+}
+
+.ctr-side.is-execution {
+    background: var(--ui-blue-bg);
+    color: var(--ui-blue-text);
+}
+
+/* Gleiche Bewertung für weitere Positionen: bewusst wählen, nichts vorausgewählt. */
+.ctr-bulk {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    max-height: 9.5rem;
+    overflow-y: auto;
+}
+
+.ctr-bulk-chip {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.35rem;
+    padding: 0.2rem 0.65rem;
+    border: 1px solid var(--ui-border);
+    border-radius: 999px;
+    background: var(--ui-surface-card);
+    color: var(--ui-text-strong);
+    font: inherit;
+    font-size: 0.86rem;
+    cursor: pointer;
+}
+
+.ctr-bulk-chip span {
+    color: var(--ui-text-muted);
+    font-size: 0.8rem;
+}
+
+.ctr-bulk-chip:hover {
+    border-color: var(--color-primary);
+}
+
+.ctr-bulk-chip[aria-pressed="true"] {
+    border-color: var(--color-primary);
+    background: var(--ui-blue-bg);
+    color: var(--ui-blue-text);
+}
+
+.ctr-bulk-chip:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+}
+
+/* ---------- Rollenkontrolle: Zuweisungen, Prozesskarten, Rolleninhalt, Auswahl ---------- */
+
+/* Tabelle und Prozessspalte teilen sich das Raster, damit der Kopf über dem Körper stehen bleibt. */
+.crl-layout {
+    --crl-lane: 17.5rem;
+    --crl-reach: 1.6rem;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) calc(var(--crl-lane) + var(--crl-reach));
+    align-items: start;
+}
+
+.crl-table {
+    min-width: 46rem;
+}
+
+.crl-col-primary { width: 12rem; }
+
+.crl-col-status { width: 12.5rem; }
+
+.crl-col-check { width: 11rem; }
+
+/* Zugang im Zeitraum grün (+), Entzug rot und durchgestrichen (−). */
+.crl-sign.is-added {
+    background: var(--ui-green-bg);
+    color: var(--ui-green-text);
+}
+
+.crl-sign.is-removed {
+    background: var(--ui-red-bg);
+    color: var(--ui-red-text);
+}
+
+.crl-table tbody tr.ctr-row.is-added > td:not(.ctr-mark, .ctr-gutter) {
+    background: color-mix(in srgb, var(--ui-green-bg) 45%, var(--ctr-tint));
+}
+
+.crl-table tbody tr.ctr-row.is-removed > td:not(.ctr-mark, .ctr-gutter) {
+    background: var(--ui-surface-muted);
+    color: var(--ui-text-muted);
+}
+
+.crl-table tbody tr.ctr-row.is-removed > td:is(:nth-child(3), :nth-child(4)) > :is(span, :not(small)) {
+    text-decoration: line-through;
+    text-decoration-color: var(--ui-red-text);
+}
+
+.crl-table tbody tr.ctr-row.is-selected > td:not(.ctr-mark, .ctr-gutter) {
+    background: color-mix(in srgb, var(--ui-blue-bg) 55%, var(--ui-surface-card));
+}
+
+.crl-table tbody tr.ctr-row.is-linked > td:not(.ctr-mark, .ctr-gutter) {
+    box-shadow: inset 0 1px 0 var(--color-primary), inset 0 -1px 0 var(--color-primary);
+}
+
+.crl-table tbody tr.ctr-row.is-linked > td:nth-child(2) {
+    box-shadow: inset 3px 0 0 var(--ctr-tone), inset 0 1px 0 var(--color-primary), inset 0 -1px 0 var(--color-primary);
+}
+
+.crl-confirmed {
+    color: var(--ui-green-text);
+    font-size: 0.86rem;
+    font-weight: 600;
+}
+
+.crl-blocked {
+    color: var(--ui-status-blocked-text);
+    font-weight: 600;
+}
+
+.ctr-mark-icon.is-blocked { color: var(--ui-status-blocked-text); }
+
+.ctr-seg.is-blocked { --ctr-seg: color-mix(in srgb, var(--ui-status-blocked-text) 55%, var(--ui-surface-card)); }
+
+.crl-proc-count {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.15rem;
+    margin-left: 0.45rem;
+    color: var(--ui-text-muted);
+    font-size: 0.78rem;
+    font-weight: 700;
+    vertical-align: 0.05rem;
+}
+
+.crl-proc-count .ui-icon-sm {
+    width: 0.85rem;
+    height: 0.85rem;
+}
+
+/* Unauffällige Zeilen: Aktionen erst beim Überfahren, damit 60 Zeilen ruhig bleiben (Touch: immer sichtbar). */
+@media (hover: hover) {
+    .crl-table tr.ctr-row.is-pending:not(:hover, :focus-within, .is-open) .ctr-actions {
+        visibility: hidden;
+    }
+}
+
+/* Kästchen in der Statusspalte: wählen zum Bestätigen. */
+.crl-check {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.3rem;
+    height: 1.3rem;
+    margin-top: 0.15rem;
+    padding: 0;
+    border: 2px solid var(--ui-border-strong);
+    border-radius: 6px;
+    background: var(--ui-surface-card);
+    color: var(--text-inverse, #fff);
+    cursor: pointer;
+}
+
+.crl-check:hover {
+    border-color: var(--color-primary);
+}
+
+.crl-check[aria-checked="true"],
+.crl-check[aria-checked="mixed"] {
+    border-color: var(--color-primary);
+    background: var(--color-primary);
+}
+
+.crl-check .ui-icon-sm {
+    width: 0.95rem;
+    height: 0.95rem;
+    stroke-width: 3;
+}
+
+.crl-check:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+}
+
+.crl-check.is-all {
+    margin: 0;
+}
+
+.crl-dash {
+    width: 0.6rem;
+    height: 2px;
+    border-radius: 1px;
+    background: currentColor;
+}
+
+.ctr-groups th.ctr-mark {
+    vertical-align: bottom;
+    padding-bottom: 0.45rem;
+}
+
+/* Auswahlleiste unten über der Tabelle. */
+.ctr-grid {
+    position: relative;
+}
+
+.ctr-selbar {
+    position: absolute;
+    left: 50%;
+    bottom: 1rem;
+    z-index: 8;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.55rem 0.7rem 0.55rem 1.1rem;
+    transform: translateX(-50%);
+    border: 1px solid var(--ui-border);
+    border-radius: 999px;
+    background: var(--ui-surface-card);
+    box-shadow: var(--ui-shadow-md, 0 8px 24px rgba(15, 23, 42, 0.18));
+    white-space: nowrap;
+}
+
+.ctr-selbar[hidden] {
+    display: none;
+}
+
+.ctr-selbar .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    border-radius: 999px;
+}
+
+/* Prozesskarten rechts: je Karte die Höhe ihrer Zeile, Verbinder links. */
+.crl-lane-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    align-self: end;
+    margin-left: var(--crl-reach);
+    padding: 0 0.2rem 0.45rem;
+    border-bottom: 2px solid var(--ui-border);
+    color: var(--ui-text-strong);
+}
+
+.crl-lane-head strong {
+    font-size: 0.92rem;
+}
+
+.crl-lane {
+    position: relative;
+    padding-left: var(--crl-reach);
+}
+
+.crl-links {
+    position: absolute;
+    top: 0;
+    left: 0;
+    overflow: visible;
+    pointer-events: none;
+}
+
+.crl-links path {
+    fill: none;
+    stroke: var(--ui-border-strong);
+    stroke-width: 1.5;
+}
+
+.crl-links path.is-linked {
+    stroke: var(--color-primary);
+    stroke-width: 2;
+}
+
+.crl-card {
+    --crl-eff: var(--ui-text-muted);
+    position: absolute;
+    left: var(--crl-reach);
+    right: 0;
+    padding: 0.4rem 0.7rem 0.45rem;
+    border: 1px solid var(--ui-border);
+    border-left: 3px solid var(--crl-eff);
+    border-radius: var(--ui-radius-md, 8px);
+    background: var(--ui-surface-card);
+    box-shadow: var(--ui-shadow-sm);
+    font-size: 0.84rem;
+    line-height: 1.35;
+    cursor: pointer;
+}
+
+.crl-card.is-add,
+.crl-card.is-rollback { --crl-eff: var(--ui-green-text); }
+
+.crl-card.is-request { --crl-eff: var(--ui-blue-text); }
+
+.crl-card.is-remove { --crl-eff: var(--ui-red-text); }
+
+.crl-card.is-revoke { --crl-eff: var(--ctr-orange); }
+
+.crl-card.is-plan { --crl-eff: var(--ui-purple-text); }
+
+.crl-card.is-cancel { --crl-eff: var(--ui-status-blocked-text); }
+
+.crl-card:hover,
+.crl-card.is-linked {
+    border-color: var(--color-primary);
+    border-left-color: var(--crl-eff);
+}
+
+.crl-card:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 1px;
+}
+
+.crl-card header {
+    display: flex;
+    align-items: baseline;
+    gap: 0.35rem;
+    color: var(--ui-text-strong);
+}
+
+.crl-card header strong {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.crl-card header .ui-table-mono {
+    color: var(--ui-text-muted);
+    font-size: 0.78rem;
+}
+
+.crl-card header time {
+    margin-left: auto;
+    color: var(--ui-text-muted);
+    font-size: 0.78rem;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.crl-eff {
+    flex: none;
+    width: 0.9rem;
+    color: var(--crl-eff);
+    font-weight: 800;
+    text-align: center;
+}
+
+.crl-card p {
+    margin: 0.05rem 0 0 1.25rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.crl-card .ctr-sub {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    margin-top: 0;
+}
+
+.crl-card-person {
+    color: var(--ui-text-strong);
+    font-weight: 600;
+}
+
+.crl-loose {
+    position: absolute;
+    left: var(--crl-reach);
+    right: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.crl-loose .crl-card {
+    position: static;
+}
+
+/* Verlauf im Zeitraum (Details): Farbe je Wirkung, Eintrag der angeklickten Karte blinkt kurz. */
+.crl-ev.is-add,
+.crl-ev.is-rollback { --ctr-ev: var(--ui-green-text); }
+
+.crl-ev.is-remove { --ctr-ev: var(--ui-red-text); }
+
+.crl-ev.is-plan { --ctr-ev: var(--ui-purple-text); }
+
+.crl-ev.is-cancel,
+.crl-ev.is-base { --ctr-ev: var(--ui-status-blocked-text); }
+
+.crl-ev.is-flash > div {
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--ui-blue-bg) 70%, var(--ui-surface-card));
+    transition: background-color 1.2s ease;
+}
+
+/* Rolleninhalt: Reiter am linken Fensterrand (wie „Zurückgestellt“ im Kanban), Panel legt sich deckend über die
+   Tabelle. Position und Platz für den Reiter setzt control_run_role.js (dockRail). */
+
+.crl-rail {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 9;
+    pointer-events: none;
+}
+
+.crl-rail > * {
+    pointer-events: auto;
+}
+
+.crl-rail-tab {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.6rem;
+    width: 2.6rem;
+    padding: 0.7rem 0 0.8rem;
+    border: 1px solid var(--ui-border);
+    border-left: 0;
+    border-radius: 0 var(--ui-radius-lg) var(--ui-radius-lg) 0;
+    background: var(--ui-surface-card);
+    box-shadow: var(--ui-shadow-sm);
+    color: var(--ui-text-muted);
+    font: inherit;
+    cursor: pointer;
+}
+
+.crl-rail-tab:hover {
+    background: var(--ui-surface-soft);
+}
+
+.crl-rail.is-open .crl-rail-tab {
+    border-color: var(--color-primary);
+    color: var(--ui-text-strong);
+}
+
+.crl-rail-tab:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+}
+
+.crl-rail-label {
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
+    color: var(--ui-text-strong);
+    font-size: 0.95rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+}
+
+.crl-rail-count {
+    font-size: 0.9rem;
+    font-weight: 750;
+    font-variant-numeric: tabular-nums;
+}
+
+.crl-rail-chg {
+    padding: 0.05rem 0.3rem;
+    border-radius: 999px;
+    background: var(--ui-orange-bg);
+    color: var(--ui-orange-text);
+    font-size: 0.72rem;
+    font-weight: 750;
+}
+
+.crl-rail-state {
+    display: inline-flex;
+    width: 1.2rem;
+    height: 1.2rem;
+}
+
+.crl-rail-state .ui-icon-sm {
+    width: 1.2rem;
+    height: 1.2rem;
+    stroke-width: 2.4;
+}
+
+.crl-rail-state.is-open {
+    border: 2px solid var(--ui-red-text);
+    border-radius: 999px;
+}
+
+.crl-rail-state.is-ok { color: var(--ui-green-text); }
+
+.crl-rail-state.is-resolved { color: var(--ctr-orange); }
+
+.crl-rail-state.is-initiated { color: var(--ui-purple-text); }
+
+.crl-rail-body {
+    position: absolute;
+    top: 0;
+    bottom: 0.6rem;
+    left: 2.6rem;
+    display: flex;
+    flex-direction: column;
+    width: min(30rem, calc(100vw - 5rem));
+    border: 1px solid var(--color-primary);
+    border-radius: 0 var(--ui-radius-lg) var(--ui-radius-lg) var(--ui-radius-lg);
+    background: var(--ui-surface-card);
+    box-shadow: 0 18px 40px rgba(15, 23, 42, 0.22);
+}
+
+.crl-rail-body[hidden] {
+    display: none;
+}
+
+.crl-rail-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.9rem 1.1rem 0.6rem;
+    border-bottom: 1px solid var(--ui-border);
+}
+
+.crl-rail-head h2 {
+    margin: 0.1rem 0 0;
+    font-size: 1.15rem;
+}
+
+.crl-eyebrow {
+    color: var(--ui-text-muted);
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.crl-rail-scroll {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 0.6rem 1.1rem 1rem;
+}
+
+.crl-rail-scroll .ctr-origin-head {
+    margin-top: 0.8rem;
+}
+
+.crl-rail-foot {
+    padding: 0.8rem 1.1rem 1rem;
+    border-top: 1px solid var(--ui-border);
+    background: var(--ui-surface-muted);
+    border-radius: 0 0 var(--ui-radius-lg) var(--ui-radius-lg);
+}
+
+.crl-rail-foot {
+    display: block; /* globales footer-Layout (flex, zentriert) nicht übernehmen */
+    text-align: left;
+    max-height: 55%;
+    overflow-y: auto;
+}
+
+/* Schmale Leiste: Bewertung untereinander, Ändern/Zurücksetzen darunter. */
+.crl-rail-foot .ctr-assess {
+    flex-wrap: wrap;
+    gap: 0.8rem;
+    padding: 0;
+    border-top: 0;
+}
+
+.crl-rail-foot .ctr-assess-grid {
+    flex-basis: 100%;
+    grid-template-columns: 5.6rem 1.8rem minmax(0, 1fr);
+}
+
+.crl-rail-foot .ctr-ed-bottom {
+    flex-direction: column;
+    align-items: stretch;
+}
+
+/* Untereinander wird die feste Breite sonst zur Höhe: Beleg einzeilig, Kommentar wächst mit dem Text. */
+.crl-rail-foot .ctr-ed-bottom > :is(.ctr-ref, .ctr-comment) {
+    flex: none;
+}
+
+.crl-content-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+}
+
+.crl-rail-foot .ctr-assess + .crl-content-actions {
+    margin-top: 0.7rem;
+}
+
+.crl-content-actions .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.crl-changes {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.crl-changes li {
+    display: grid;
+    grid-template-columns: 1.6rem minmax(0, 1fr);
+    gap: 0.4rem;
+    align-items: start;
+}
+
+.ctr-sub-inline {
+    color: var(--ui-text-muted);
+    font-size: 0.84rem;
+}
+
+.crl-pkg h5 {
+    margin: 0.7rem 0 0.25rem;
+    color: var(--ui-text-muted);
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.crl-pkg ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.crl-pkg li {
+    display: grid;
+    grid-template-columns: 1rem minmax(0, 1fr) auto;
+    gap: 0.4rem;
+    align-items: baseline;
+    padding: 0.3rem 0.35rem;
+    border-bottom: 1px solid var(--ui-border);
+}
+
+.crl-pkg li:last-child {
+    border-bottom: 0;
+}
+
+.crl-pkg li.is-added {
+    border-radius: 6px;
+    background: var(--ui-green-bg);
+}
+
+.crl-pkg li.is-removed .crl-pkg-name > :first-child,
+.crl-pkg li.is-removed .crl-pkg-name {
+    color: var(--ui-text-muted);
+    text-decoration: line-through;
+    text-decoration-color: var(--ui-red-text);
+}
+
+.crl-pkg-sign {
+    font-weight: 800;
+    text-align: center;
+}
+
+.crl-pkg li.is-added .crl-pkg-sign { color: var(--ui-green-text); }
+
+.crl-pkg li.is-removed .crl-pkg-sign { color: var(--ui-red-text); }
+
+.crl-pkg-name small {
+    display: block;
+}
+
+.crl-pkg-meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    color: var(--ui-text-muted);
+    font-size: 0.82rem;
+    white-space: nowrap;
+}
+
+.crl-print-content {
+    display: none;
+}
+
+/* Paket-Neubewertung: Bilanz je Änderung in der Leiste, Stand je Zuweisung in Tabelle und Details. */
+.crl-rollout {
+    margin: 0.2rem 0 0;
+    color: var(--ui-text);
+    font-size: 0.84rem;
+}
+
+.crl-rollout .is-open,
+.crl-rollout-line.is-open,
+.crl-rollout-hint {
+    color: var(--ui-blue-text);
+}
+
+.crl-rollout .is-missing,
+.crl-rollout.is-missing,
+.crl-rollout-line.is-missing {
+    color: var(--ui-red-text);
+    font-weight: 600;
+}
+
+.crl-rollout-line {
+    display: block;
+}
+
+/* Ohne Platz für die Prozessspalte: Prozesse nur in den Details der Zeile (Zähler in der Spalte Zuweisung). */
+@media (max-width: 1279px) {
+    .crl-layout {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .crl-lane,
+    .crl-lane-head {
+        display: none;
+    }
+}
+
+@media (max-width: 900px) {
+    /* Seite scrollt; Kopf und Körper laufen gemeinsam waagerecht. */
+    .ctr-grid {
+        flex: none;
+        overflow-x: auto;
+    }
+
+    .ctr-grid-head,
+    .ctr-scroll {
+        flex: none;
+        overflow: visible;
+    }
+
+    .ctr-meta {
+        flex-wrap: wrap;
+    }
+
+    .ctr-meta .ui-quick-filters {
+        flex-basis: 100%;
+    }
+
+    .ctr-progress {
+        margin-left: auto;
+    }
+
+    .ctr-eyebrow {
+        flex-wrap: wrap;
+        white-space: normal;
+    }
+
+    .ctr-upload-fields {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .ctr-head {
+        flex-wrap: wrap;
+    }
+
+    .ctr-head .ui-toolbar-end {
+        flex-wrap: wrap;
+        margin-left: 0;
+    }
+
+    .ctr-head .ui-page-search {
+        flex: 1 1 100%;
+        order: 3;
+    }
+
+    .ctr-ed-bottom {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .ctr-ed-actions {
+        justify-content: flex-end;
+    }
+
+    .ctr-ed-bottom .ctr-ref {
+        flex: none;
+    }
+}
+
+/* ---------- Druck (Nachweis) ---------- */
+
+@media print {
+    body.app-fixed {
+        height: auto;
+        overflow: visible;
+    }
+
+    body > header,
+    body > footer,
+    .ctr-meta,
+    .ctr-head,
+    .ctr-persona,
+    .ctr-actions,
+    .ctr-log-btn,
+    .flash-messages {
+        display: none !important;
+    }
+
+    .ctr-page,
+    .ctr-grid,
+    .ctr-grid-head,
+    .ctr-scroll {
+        overflow: visible;
+        padding: 0;
+    }
+
+    .ctr-print-note {
+        display: table-row;
+    }
+
+    .ctr-print-note td {
+        padding-top: 0 !important;
+        font-size: 0.85rem;
+    }
+
+    .ctr-row > td {
+        border-bottom-color: transparent !important;
+    }
+
+    .ctr-print-head {
+        display: block;
+        margin-bottom: 0.8rem;
+    }
+
+    .ctr-print-head h2 {
+        margin: 0 0 0.5rem;
+    }
+
+    .ctr-print-head [data-copy] {
+        display: none;
+    }
+
+    .crl-lane,
+    .crl-lane-head,
+    .crl-rail,
+    .ctr-selbar,
+    .crl-check {
+        display: none !important;
+    }
+
+    .ctr-grid.has-rail {
+        padding-left: 0 !important;
+    }
+
+    .crl-layout {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .crl-print-content {
+        display: block;
+        margin-top: 0.8rem;
+    }
+}

@@ -72,6 +72,12 @@
                             <span class="nav-badge" data-task-count-badge{% if not authz.task_count %} hidden{% endif %}>{{ authz.task_count }}</span>
                         </a>
                     {% endif %}
+                    {% if controls_nav %}
+                        <a href="{{ controls_nav.href }}" class="nav-link" data-nav-target="controls">
+                            Kontrollen
+                            <span class="nav-badge"{% if not controls_nav.count %} hidden{% endif %}>{{ controls_nav.count }}</span>
+                        </a>
+                    {% endif %}
                     <a href="/workspace" class="nav-link" data-nav-target="tools">Workspace</a>
 
                     <!-- Admin dropdown (click-to-toggle) -->
@@ -164,6 +170,12 @@
                     <a href="/tasks" class="mobile-nav-link" data-nav-target="tasks">
                         Aufgaben
                         <span class="nav-badge" data-task-count-badge{% if not authz.task_count %} hidden{% endif %}>{{ authz.task_count }}</span>
+                    </a>
+                {% endif %}
+                {% if controls_nav %}
+                    <a href="{{ controls_nav.href }}" class="mobile-nav-link" data-nav-target="controls">
+                        Kontrollen
+                        <span class="nav-badge"{% if not controls_nav.count %} hidden{% endif %}>{{ controls_nav.count }}</span>
                     </a>
                 {% endif %}
                 <a href="/workspace" class="mobile-nav-link" data-nav-target="tools">Workspace</a>
