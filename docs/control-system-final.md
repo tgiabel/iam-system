@@ -592,5 +592,5 @@ Damit nichts liegen bleibt, gilt diese Liste für die Integrationssession:
 9. **Detailseiten** von Rolle und System: Kontrollfelder lesend mit Link in die Matrix (3.7).
 10. **Archiv** der alten IKS-Berichte als Liste auf der Kontrollseite (`GET /sofa/iks/reports`, Exporte wie
     bisher).
-11. **Ablösung des Provisoriums** nach dem Inventar in [control-system.md](control-system.md). Der heute schon tote
-    Code (`iks.html`, `iks.js`, `/api/processes/iks`) kann vorab weg.
+11. **Ablösung des Provisoriums** nach dem Inventar in [control-system.md](control-system.md). Der tote Code
+    (`iks.html`, `iks.js`, `/api/processes/iks`) ist am 24.11.2026 entfernt.

@@ -611,9 +611,6 @@ class APIClient:
     async def trigger_training_schedule(self, payload) -> dict:
         return await self._post(SOFA_BASE_URL, "/processes/training_schedule", payload=payload)
 
-    async def trigger_iks_process_report(self, payload) -> dict:
-        return await self._post(SOFA_BASE_URL, "/processes/iks", payload=payload)
-
     # IKS reports
     @staticmethod
     def _iks_headers(user_id: int) -> dict[str, str]:

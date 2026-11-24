@@ -1981,23 +1981,6 @@ async def api_download_iks_report_export(
         return internal_error(exc)
 
 
-@router.post("/processes/iks")
-async def api_start_iks_process_report(payload: dict, current_user=Depends(require_permission("SOFA-TOOL-IKS"))):
-    try:
-        request_payload = {
-            "process_type": payload.get("process_type"),
-            "start_date": payload.get("start_data"),
-            "end_date": payload.get("end_date"),
-            "initiator_user_id": current_user.user_id,
-        }
-        result = await api_client.trigger_iks_process_report(request_payload)
-        return JSONResponse(content=result)
-    except httpx.HTTPStatusError as exc:
-        return JSONResponse(content=exc.response.json(), status_code=exc.response.status_code)
-    except Exception as exc:
-        return internal_error(exc)
-
-
 PROVISIONING_REQUIREMENTS = frozenset({"REQUIRED", "DEFERRED"})
 
 

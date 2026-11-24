@@ -831,10 +831,11 @@ was je Runde neu ist. Die SD-API-Session arbeitet diese Datei in ihren Plan ein 
 
 ## Ablösung des Provisoriums (SOFA)
 
-Heute schon tot, entfernbar unabhängig vom Parallelbetrieb:
+Toter Code, **entfernt am 24.11.2026** (vorher per grep ohne Aufrufer bestätigt):
 
-- `app/templates/iks.html` (kein Aufrufer) und `app/static/js/iks.js` (leer).
-- Die Proxy-Route `POST /api/processes/iks` mit `api_client.trigger_iks_process_report` (kein Aufrufer).
+- `app/templates/iks.html` und `app/static/js/iks.js` (leer).
+- Die Proxy-Route `POST /api/processes/iks` mit `api_client.trigger_iks_process_report`. Die SD-API-Route
+  `/sofa/processes/iks` entfällt dort mit dem Contract (Plan 12.1).
 
 Nach dem Parallelzyklus (SD-API C1, SOFA S2):
 
