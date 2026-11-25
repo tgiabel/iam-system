@@ -479,13 +479,20 @@
 
     // Wen der Prüfer zu einer Position anschreiben kann: Mitwirkung und die Erinnerung an eine offene Aufgabe am Konto.
     // Betroffene Personen anschreiben gibt es in v1 nicht (SD-API K4: kein Reply-To in der Mail-Queue).
+    // Erinnerung an eine Aufgabe (9.0 B5): offen ist OPEN, IN_PROGRESS oder BLOCKED, live (`current`) vor dem Stand beim
+    // Einfrieren. Ohne Bearbeiter und Backlog erreicht sie niemanden (recipient_no_mailbox), dann gibt es keinen Eintrag.
+    const REMINDABLE = new Set(["OPEN", "IN_PROGRESS", "BLOCKED"]);
+
+    function reminderOption(task) {
+        if (!task || !REMINDABLE.has(task.current?.status || task.status)) return null;
+        const target = task.assignee?.name || (task.backlog ? `Backlog ${task.backlog.name || task.backlog.identifier}` : "");
+        return target ? { id: `task:${task.id}`, label: `${target} erinnern · Aufgabe #${task.id}` } : null;
+    }
+
     function contacts(row, pool) {
         const options = assistContacts(row, pool);
-        const task = row.sofa?.task;
-        if (task && task.status !== "COMPLETED") {
-            const target = task.assignee ? task.assignee.name : `Backlog ${task.backlog?.name}`;
-            options.push({ id: `task:${task.id}`, label: `${target} erinnern · Aufgabe #${task.id}` });
-        }
+        const reminder = reminderOption(row.sofa?.task);
+        if (reminder) options.push(reminder);
         return options;
     }
 
@@ -555,6 +562,6 @@
         fold, tokens, listName, nameDiff, shortName,
         buildRows, primary, isHint, classOf, rowState, tone, filterRows, quickCounts, sortRows,
         similarity, matchCandidates, optionsFor, outcomeOf, decisionLabel, initials, buildDecision, formFrom, selectOption,
-        statusFixed, catalogKey, catalogOf, catalogOptions, fixedStatus, taskAccess, rowTasks, assistContacts, contacts, compose, verdictOf, findingText, sofaHistory, PROGRESS, progressOf, progress, summary,
+        statusFixed, catalogKey, catalogOf, catalogOptions, fixedStatus, taskAccess, rowTasks, assistContacts, reminderOption, contacts, compose, verdictOf, findingText, sofaHistory, PROGRESS, progressOf, progress, summary,
     };
 }));

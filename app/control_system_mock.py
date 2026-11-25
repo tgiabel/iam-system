@@ -1237,7 +1237,7 @@ def _mails_enabled() -> None:
 def _message(body: dict, limit: int) -> str:
     message = str((body or {}).get("message") or "").strip()
     if len(message) > limit:
-        raise MockError(422, "too_long", f"Nachricht höchstens {limit} Zeichen.")
+        raise MockError(422, "too_long", f"Die Nachricht hat höchstens {limit} Zeichen.", field="message", limit=limit)
     return message
 
 
@@ -1247,17 +1247,18 @@ def assist(scenario: str, run_id: int, body: dict, now: datetime | None = None) 
     now = now or berlin_now()
     run, persona = _locate(scenario, run_id, now)
     _writable(run, persona, now)
-    pool = _deciders(run) - {persona["user_id"]}  # Pruefer und Vertretung (3.6)
-    user_id = int(body.get("user_id")) if str(body.get("user_id", "")).isdigit() else None
-    if user_id not in pool:
-        raise MockError(422, "recipient_invalid", "Empfänger aus Prüferrolle oder Vertretung wählen.")
+    # 9.0 B5: too_long, item_not_found, recipient_invalid, mail_disabled, recipient_no_mailbox.
     _message(body, MESSAGE_MAX)
+    item = _find_item(run, int(body["item_id"])) if body.get("item_id") is not None else None
+    pool = _deciders(run) - {persona["user_id"]}  # Pruefer und Vertretung (3.6)
+    user_id = body.get("user_id") if isinstance(body.get("user_id"), int) else None
+    if user_id not in pool:
+        raise MockError(422, "recipient_invalid", "Empfänger ist ein anderer Inhaber von Prüferrolle oder Vertretung.")
     _mails_enabled()
     if user_id in NO_MAILBOX:
-        raise MockError(422, "recipient_no_mailbox", f"{PERSONS[user_id]} hat kein eindeutiges Postfach.")
+        raise MockError(422, "recipient_no_mailbox", "Der Empfänger hat kein eindeutiges Postfach.")
     changed = []
-    if body.get("item_id"):
-        item = _find_item(run, int(body["item_id"]))
+    if item is not None:
         item["assist"] = [entry for entry in item["assist"] if entry["to"]["id"] != user_id] + [
             {"to": _person(user_id), "by": _person(persona["user_id"]), "at": _stamp(now)}]
         changed.append(item)
@@ -1394,29 +1395,50 @@ def task_reminder(scenario: str, run_id: int, item_id: int, body: dict | None = 
     now = now or berlin_now()
     run, persona = _locate(scenario, run_id, now)
     _writable(run, persona, now)
+    message = _message(body, MESSAGE_MAX)
     item = _find_item(run, item_id)
     task = _item_task(item, (body or {}).get("task_id"))
-    if not task or task["status"] in ("COMPLETED", "CANCELLED"):
-        raise MockError(409, "task_not_open", "Die Aufgabe ist nicht offen.")
-    message = _message(body, TASK_NOTE_MAX)
     block = _reminder_block(run, task)
     limit = TASK_NOTE_MAX - len(block) - 1
-    if len(message) > limit:  # P5: den festen Block baut der Server, limit = Zeichen fuer den eigenen Text
-        raise MockError(422, "too_long", f"Eigener Text höchstens {limit} Zeichen.", limit=limit)
+    if message and len(message) > limit:  # P5: den festen Block baut der Server, limit = Zeichen fuer den eigenen Text
+        raise MockError(422, "too_long", f"Die Nachricht hat höchstens {limit} Zeichen.", field="message", limit=limit)
+    target = "assignee" if task.get("assignee") else "backlog"
+    to = task["assignee"]["name"] if task.get("assignee") else (task.get("backlog") or {}).get("name") or "ohne Backlog"
     _mails_enabled()
-    target = "assignee" if task["assignee"] else "backlog"
-    to = task["assignee"]["name"] if task["assignee"] else task["backlog"]["name"]
-    return {"target": target, "to": to, "task_id": task["id"], "note": " ".join(filter(None, (block, message)))}
+    if target == "assignee":
+        sent = [task["assignee"]["id"]]
+        if sent[0] in NO_MAILBOX:
+            raise MockError(422, "recipient_no_mailbox", "Der Bearbeiter hat kein eindeutiges Postfach.")
+    else:
+        members = BACKLOG_MEMBERS.get((task.get("backlog") or {}).get("identifier"), ())
+        sent = [user for user in members if user not in NO_MAILBOX]
+        if not sent:
+            raise MockError(422, "recipient_no_mailbox", "Im Backlog der Aufgabe ist niemand mit eindeutigem Postfach.")
+    return {"target": target, "to": to, "task_id": task["id"], "note": " ".join(filter(None, (block, message))),
+            "recipients": [_person(user) for user in sent]}
 
 
-def _item_task(item: dict, task_id) -> dict | None:
-    """Offene Aufgabe einer Position: Systemkontrolle die Aufgabe am Konto, Prozesskontrolle eine der Entzugsaufgaben
-    (Wunsch: task_id im Body, Pflicht bei mehreren)."""
-    sofa_task = (item["payload"].get("sofa") or {}).get("task") or item["payload"].get("task")
-    tasks = item["payload"].get("tasks") or ([sofa_task] if sofa_task else [])
+OPEN_TASK_STATUSES = ("OPEN", "IN_PROGRESS", "BLOCKED")
+# Mitglieder der Backlogs im Mock (Empfaenger einer Erinnerung ohne Bearbeiter).
+BACKLOG_MEMBERS = {"IT": (9009, 9004), "OFFICE": (9007,)}
+
+
+def _item_task(item: dict, task_id) -> dict:
+    """9.0 B5: Aufgabe aus dem eingefrorenen Beleg (task, tasks[], granted_by, auch verschachtelt), live offen.
+    Ohne task_id die einzige offene; mehrere → task_required, keine → task_not_open."""
+    tasks = _payload_tasks(item["payload"])
+    open_tasks = {key: task for key, task in tasks.items() if task.get("status") in OPEN_TASK_STATUSES}
     if task_id is None:
-        return tasks[0] if len(tasks) == 1 else None
-    return next((task for task in tasks if str(task["id"]) == str(task_id)), None)
+        if len(open_tasks) > 1:
+            raise MockError(422, "task_required", "Die Position hat mehrere offene Aufgaben; task_id fehlt.")
+        if not open_tasks:
+            raise MockError(409, "task_not_open", "Die Position hat keine offene Aufgabe.")
+        return next(iter(open_tasks.values()))
+    if not isinstance(task_id, int) or task_id not in tasks:
+        raise MockError(404, "task_not_found", f"Aufgabe [{task_id}] gehört nicht zu dieser Position.")
+    if task_id not in open_tasks:
+        raise MockError(409, "task_not_open", f"Aufgabe [{task_id}] ist nicht mehr offen.")
+    return open_tasks[task_id]
 
 
 def task_logs(scenario: str, run_id: int, item_id: int, task_id: int, now: datetime | None = None) -> list[dict]:

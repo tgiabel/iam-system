@@ -396,10 +396,7 @@
     // Auslöser oder Person anschreiben gibt es in v1 nicht (SD-API K4).
     function contacts(row, pool) {
         const options = B.assistContacts(row, pool);
-        row.tasks.filter(task => OPEN_STATES.has(task.current?.status || task.status)).forEach(task => {
-            const target = task.assignee ? task.assignee.name : `Backlog ${task.backlog?.name}`;
-            options.push({ id: `task:${task.id}`, label: `${target} erinnern · Aufgabe #${task.id}` });
-        });
+        row.tasks.map(B.reminderOption).filter(Boolean).forEach(option => options.push(option));
         return options;
     }
 

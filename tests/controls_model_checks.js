@@ -185,6 +185,13 @@ assert.equal(candidates[0].suggested, true);
 assert.equal(candidates[1].suggested, false);
 assert.deepEqual(R.matchCandidates(rows[5], rows), [], "nur bei nur-Liste/nur-SOFA");
 
+// Erinnerung (9.0 B5): offen live über current, BLOCKED zählt; ohne Bearbeiter und Backlog kein Eintrag.
+assert.equal(R.reminderOption({ id: 5, status: "OPEN", backlog: null, assignee: null }), null);
+assert.equal(R.reminderOption({ id: 5, status: "OPEN", current: { status: "COMPLETED" }, backlog: { name: "IT" } }), null);
+assert.equal(R.reminderOption({ id: 5, status: "BLOCKED", backlog: { identifier: "IT", name: "IT-Support" } }).label,
+    "Backlog IT-Support erinnern · Aufgabe #5");
+assert.equal(R.reminderOption({ id: 6, status: "OPEN", assignee: { id: 1, name: "Lars Kühn" } }).label, "Lars Kühn erinnern · Aufgabe #6");
+
 // Liste mit kombinierter Spalte `Name` (9.0 B3): Vor- und Nachname null, Vergleich über Wortmengen; Konto ohne Kennung.
 const byName = R.buildRows([
     account(11, "NOT_IN_SOFA", { line: 2, identifier: "gu1", first_name: null, last_name: null, name: "Ulrich Greta" }, null),

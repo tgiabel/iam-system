@@ -1133,6 +1133,8 @@
             return;
         }
         $("ctr-mail-dialog").close();
+        // Die Erinnerung steht danach als Notiz im Aufgabenverlauf (9.0 B5): Verlauf beim nächsten Öffnen neu laden.
+        if (c.kind === "task") state.taskLogs.delete(data.task_id);
         if (data.items?.length) {
             applyChanged(data);
             render();

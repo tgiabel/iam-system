@@ -193,3 +193,15 @@ async def evidence_archive(run_id: int, authz=Depends(require_login)):
         return internal_error(exc)
     return Response(content, media_type="application/zip",
                     headers={**NO_STORE, "Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}"})
+
+
+# ---------- B5: Mitwirkung und Erinnerung (Mails nur mit CONTROL_MAILS_ENABLED, sonst 503 mail_disabled) ----------
+
+@router.post("/runs/{run_id}/assist")
+async def assist(run_id: int, payload: dict = Body(...), authz=Depends(require_login)):
+    return await _forward("POST", f"/runs/{run_id}/assist", authz, payload=payload)
+
+
+@router.post("/runs/{run_id}/items/{item_id}/task-reminder")
+async def task_reminder(run_id: int, item_id: int, payload: dict | None = Body(default=None), authz=Depends(require_login)):
+    return await _forward("POST", f"/runs/{run_id}/items/{item_id}/task-reminder", authz, payload=payload or {})

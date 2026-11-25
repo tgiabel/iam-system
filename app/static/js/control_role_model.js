@@ -59,7 +59,6 @@
     const STEP_LABELS = { choose: "Maßnahme wählen", change: "Maßnahme wechseln", status: "Stand", comment: "Kommentar", reason: "Begründung" };
     const SIDE_LABELS = {};
     const QUICK_LABELS = { ...B.QUICK_LABELS, change: "Abteilungswechsel", offboarding: "Offboarding", temporary: "Temporäre Rolle" };
-    const OPEN_TASK = new Set(["OPEN", "IN_PROGRESS"]);
 
     const QUICK_FILTERS = [
         { id: "open", label: "Offen", className: "is-warning" },
@@ -364,11 +363,8 @@
     // anschreiben gibt es in v1 nicht (SD-API K4).
     function contacts(row, pool) {
         const options = B.assistContacts(row, pool);
-        const task = row.payload.task;
-        if (task && OPEN_TASK.has(task.current?.status || task.status)) {
-            const target = task.assignee ? task.assignee.name : `Backlog ${task.backlog?.name}`;
-            options.push({ id: `task:${task.id}`, label: `${target} erinnern · Aufgabe #${task.id}` });
-        }
+        const reminder = B.reminderOption(row.payload.task);
+        if (reminder) options.push(reminder);
         return options;
     }
 

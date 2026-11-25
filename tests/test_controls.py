@@ -397,6 +397,34 @@ class ControlItemsMockTests(unittest.TestCase):
         self.assertEqual(ctx.exception.code, "too_long")
         self.assertEqual(ctx.exception.extra["limit"], 255 - len(result["note"]) + len("Bitte bis Freitag."),
                          "limit = Zeichen fuer den eigenen Text (P5)")
+        self.assertEqual(ctx.exception.extra["field"], "message")
+        self.assertTrue(result["recipients"] and all(set(r) == {"id", "name"} for r in result["recipients"]))
+
+    def test_b5_contact_rules(self):
+        """9.0 B5: Pruefreihenfolge der Mitwirkung, Aufgabenwahl der Erinnerung, mail_disabled nach der Pruefung."""
+        def code(action, *args):
+            with self.assertRaises(mock.MockError) as ctx:
+                action("admin", self.run_id, *args, NOW)
+            return ctx.exception.code
+
+        other = next(user for user in mock._deciders(mock._locate("admin", self.run_id, NOW)[0]) if user != 9006)
+        self.assertEqual(code(mock.assist, {"user_id": 9006, "item_id": 999999, "message": "x"}), "item_not_found",
+                         "item_not_found vor recipient_invalid")
+        self.assertEqual(code(mock.assist, {"user_id": 9006, "message": "x" * 1001}), "too_long")
+        self.assertEqual(code(mock.assist, {"user_id": 9006}), "recipient_invalid", "nicht an sich selbst")
+        with patch.object(mock, "MAILS_ENABLED", False):
+            self.assertEqual(code(mock.assist, {"user_id": 9006}), "recipient_invalid", "Pruefung vor mail_disabled")
+            self.assertEqual(code(mock.assist, {"user_id": other}), "mail_disabled")
+        whole = mock.assist("admin", self.run_id, {"user_id": other}, NOW)
+        self.assertEqual((whole["items"], whole["to"]), ([], mock.PERSONS[other]), "ohne item_id keine Position")
+
+        item = next(i for i in self.items() if ((i["payload"].get("sofa") or {}).get("task") or {}).get("status") in ("OPEN", "IN_PROGRESS"))
+        task_id = item["payload"]["sofa"]["task"]["id"]
+        self.assertEqual(code(mock.task_reminder, item["item_id"], {"task_id": 1}), "task_not_found")
+        done = next(i for i in self.items() if ((i["payload"].get("sofa") or {}).get("granted_by") or {}).get("status") == "COMPLETED")
+        self.assertEqual(code(mock.task_reminder, done["item_id"], {"task_id": done["payload"]["sofa"]["granted_by"]["id"]}),
+                         "task_not_open")
+        self.assertEqual(mock.task_reminder("admin", self.run_id, item["item_id"], {"task_id": task_id}, NOW)["task_id"], task_id)
 
 class ControlProcessMockTests(unittest.TestCase):
     """Prozesskontrolle (6.2): ein Entzugsprozess je Position, Vorpruefung, Katalog und gemeinsame Bewertung."""
@@ -1304,6 +1332,24 @@ class ControlsLiveTests(unittest.TestCase):
             header = archive.read("positionen.csv").decode("utf-8-sig").splitlines()[0]
             self.assertIn("Stand", header)
             self.assertIn("bestätigt", archive.read("siegel.txt").decode())
+
+    def test_bff_forwards_the_b5_routes(self):
+        self.sign_in(reviewer=True)
+        calls = []
+
+        async def request(method, path, user_id, *, params=None, payload=None, timeout=None):
+            calls.append((method, path, payload))
+            response = httpx.Response(503, json={"detail": {"code": "mail_disabled", "message": "x"}},
+                                      request=httpx.Request(method, "http://api/sofa/controls" + path))
+            raise httpx.HTTPStatusError("503", request=response.request, response=response)
+
+        with patch("app.routes.controls.api_client.controls_request", request):
+            assist = self.client.post("/api/controls/runs/5/assist", json={"user_id": 9602, "item_id": None, "message": ""})
+            reminder = self.client.post("/api/controls/runs/5/items/9/task-reminder")
+        self.assertEqual((assist.status_code, assist.json()["detail"]["code"]), (503, "mail_disabled"))
+        self.assertEqual(reminder.status_code, 503)
+        self.assertEqual(calls, [("POST", "/runs/5/assist", {"user_id": 9602, "item_id": None, "message": ""}),
+                                 ("POST", "/runs/5/items/9/task-reminder", {})])
 
 
 if __name__ == "__main__":

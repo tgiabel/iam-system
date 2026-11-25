@@ -593,7 +593,12 @@ Damit nichts liegen bleibt, gilt diese Liste für die Integrationssession:
    in `decision`. „Auffälligkeit erfassen“ hängt an `actions.can_decide` des Laufs (P/V, `OPEN`), weil `can_decide` der
    Position bei unauffälligen System- und Prozesspositionen `false` ist; in der Rollenkontrolle weiter an der Position.
    `integrity.verified` holt das Kontrollfenster beim Öffnen des Abschlusses aus `/evidence`. `completed.by` ist
-   `{id, name}`. Übersicht `/iks`, Matrix `/iks/config`, Kontrollfenster `/iks/{run_id}` (Mock schon dort;
+   `{id, name}`.
+   B5 (25.11.2026, Plan 9.0 Teil B5): `assist` und `task-reminder` durchgereicht; Mock auf Prüfreihenfolge, `too_long`
+   mit `field`/`limit`, Aufgabenwahl (`task_required`, `task_not_found`, `task_not_open`) und `recipients`. Erinnern
+   wird nur angeboten, wenn die Aufgabe live offen ist (`OPEN`, `IN_PROGRESS`, `BLOCKED`) und Bearbeiter oder Backlog
+   hat (`ControlRunModel.reminderOption`, für alle drei Kontrollarten). In Dev ist der Versand aus
+   (`503 mail_disabled`). Übersicht `/iks`, Matrix `/iks/config`, Kontrollfenster `/iks/{run_id}` (Mock schon dort;
    ohne `?mock=` führt `/iks` bis zur Ablösung weiter zum IKS-Werkzeug `/reports/iks`). **Einstieg** ist kein
    eigener Hauptmenüpunkt, sondern Admin › Kontrollsystem (Nutzer 24.11.2026, im Mock umgesetzt). **Sichtbarkeit**
    des Eintrags über `control_reviewer` bzw. `SOFA-PAGE-CTRL`; das Admin-Menü erscheint dafür auch ohne die übrigen
