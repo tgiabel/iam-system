@@ -252,9 +252,10 @@ class APIClient:
 
     # Kontrollsystem (/sofa/controls): Die SD-API prueft Pruefer- und Vertretungsrolle sowie SOFA-PAGE-CTRL und
     # SOFA-FN-CTRL-ADMIN selbst und kennt den Akteur nur aus X-User-Id (Plan 9.0).
-    async def controls_request(self, method: str, path: str, user_id: int, *, params=None, payload: dict | None = None) -> Any:
+    async def controls_request(self, method: str, path: str, user_id: int, *, params=None, payload: dict | None = None,
+                               timeout: float | None = None) -> Any:
         return await self._request_json(method, SOFA_BASE_URL, f"/controls{path}", params=params, payload=payload,
-                                        headers={"X-User-Id": str(user_id)})
+                                        headers={"X-User-Id": str(user_id)}, timeout=timeout)
 
     async def controls_upload(self, run_id: int, user_id: int, *, filename: str, content: bytes, content_type: str,
                               list_date: str, replace: bool) -> Any:

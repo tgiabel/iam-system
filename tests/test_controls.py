@@ -107,7 +107,10 @@ class ControlsMockTests(unittest.TestCase):
         head = next(h for h in mock.list_runs("admin", NOW)["items"] if h["status"] == "COMPLETED")
         detail = mock.run_detail("admin", head["run_id"], NOW)
         self.assertEqual(len(detail["integrity"]["seal_digest"]), 64)
-        self.assertTrue(detail["integrity"]["verified"])
+        self.assertIsNone(detail["integrity"]["verified"], "9.0 B4: nachgerechnet nur in /evidence")
+        evidence = mock.evidence("admin", head["run_id"], NOW)
+        self.assertTrue(evidence["integrity"]["verified"])
+        self.assertEqual(evidence["seal"]["run_id"], head["run_id"])
         self.assertFalse(detail["actions"]["can_decide"])
 
     def test_evidence_archive_only_when_completed(self):
@@ -176,7 +179,11 @@ class ControlItemsMockTests(unittest.TestCase):
                          "REQUESTED_IN_SOFA", "UNCOVERED", None} <= codes, "alle Klassen im Szenario")
         self.assertTrue(any(i["payload"].get("name_match") == "DIFFERENT" for i in items), "Namenshinweise")
         self.assertTrue(any(i["self_affected"] for i in items), "eigenes Konto markiert (E3)")
-        self.assertTrue(all(i["can_decide"] for i in items), "E3: nicht gesperrt")
+        catalog = mock.run_detail("admin", self.run_id, NOW)["catalog"]
+        decidable = [i for i in items if i["decision_required"] or i["finding_code"] in catalog]
+        self.assertTrue(all(i["can_decide"] for i in decidable), "E3: nicht gesperrt")
+        self.assertFalse(any(i["can_decide"] for i in items if i not in decidable),
+                         "9.0 B4: unauffaellig erst nach einer Auffaelligkeit")
         identifiers = [i["item_key"] for i in items]
         self.assertEqual(len(identifiers), len(set(identifiers)))
 
@@ -257,7 +264,8 @@ class ControlItemsMockTests(unittest.TestCase):
         body = {"decision": "DEVIATION", "comment": "Namenswechsel", "remedy_status": "RESOLVED",
                 "remedy_action": "IDENT_SOFA", "match_item_id": missing["item_id"]}
         result = mock.decide("admin", self.run_id, listed["item_id"], body, NOW)
-        pair = {i["item_id"]: i["decision"]["match_item_id"] for i in result["items"]}
+        pair = {i["item_id"]: i["match_item_id"] for i in result["items"]}
+        self.assertTrue(all("match_item_id" not in i["decision"] for i in result["items"]), "9.0: an der Position")
         self.assertEqual(pair, {listed["item_id"]: missing["item_id"], missing["item_id"]: listed["item_id"]})
         with self.assertRaises(mock.MockError) as error:
             mock.decide("admin", self.run_id, listed["item_id"], {**body, "remedy_action": "DELETE_IN_SYSTEM"}, NOW)
@@ -308,7 +316,7 @@ class ControlItemsMockTests(unittest.TestCase):
         body = {"decision": "DEVIATION", "comment": "Konto gesperrt.", "remedy_action": "OTHER", "remedy_status": "RESOLVED"}
         with self.assertRaises(mock.MockError) as ctx:
             mock.decide("admin", self.run_id, clean["item_id"], body, NOW)
-        self.assertEqual(ctx.exception.code, "not_required", "unauffaellig ist keine Pflicht (K6)")
+        self.assertEqual(ctx.exception.code, "flag_required", "unauffaellig: erst eine Auffaelligkeit (9.0 B4)")
         with self.assertRaises(mock.MockError):
             mock.flag("admin", self.run_id, clean["item_id"], {"note": " "}, NOW)
         flagged = mock.flag("admin", self.run_id, clean["item_id"], {"note": "Austritt bekannt, Konto aktiv."}, NOW)
@@ -330,6 +338,44 @@ class ControlItemsMockTests(unittest.TestCase):
         self.assertEqual(ctx.exception.code, "remedy_status_invalid")
         saved = mock.decide("admin", self.run_id, item["item_id"], {**body, "remedy_status": "RESOLVED"}, NOW)
         self.assertEqual(saved["items"][0]["decision"]["remedy_action"], "DELETION_DONE")
+
+    def test_b4_decision_rules(self):
+        """9.0 B4: Regelauswahl, CONFIRMED ohne Massnahme, Pflichtfelder mit field, fester Stand, decision_not_found."""
+        def code(item, body):
+            with self.assertRaises(mock.MockError) as ctx:
+                mock.decide("admin", self.run_id, item["item_id"], body, NOW)
+            return ctx.exception.code, ctx.exception.extra.get("field")
+
+        revoked = self.open_item("REVOKED_IN_SOFA")
+        confirm = {"decision": "CONFIRMED", "comment": "Im System gesperrt."}
+        self.assertEqual(code(revoked, {**confirm, "remedy_action": "DELETE_IN_SYSTEM"}), ("remedy_action_invalid", "remedy_action"))
+        self.assertEqual(code(revoked, {**confirm, "remedy_status": "RESOLVED"}), ("remedy_status_invalid", "remedy_status"))
+        self.assertEqual(code(revoked, {"decision": "DEVIATION", "comment": "x", "remedy_status": "RESOLVED"}),
+                         ("remedy_required", "remedy_action"))
+        self.assertEqual(code(revoked, {"decision": "DEVIATION", "comment": "x", "remedy_action": "DELETE_IN_SYSTEM"}),
+                         ("remedy_required", "remedy_status"))
+        self.assertEqual(code(revoked, {"decision": "DEVIATION", "comment": "x", "remedy_action": "IDENT_SOFA",
+                                        "remedy_status": "RESOLVED"}), ("remedy_action_invalid", "remedy_action"))
+        self.assertEqual(code(revoked, {**confirm, "comment": "x" * 1001}), ("too_long", "comment"))
+        with self.assertRaises(mock.MockError) as ctx:
+            mock.undecide("admin", self.run_id, revoked["item_id"], NOW)
+        self.assertEqual(ctx.exception.code, "decision_not_found")
+
+        early = next(i for i in self.items() if i["finding_code"] == "REVOCATION_PENDING" and not i["decision_required"])
+        self.assertTrue(early["can_decide"], "Befund mit Katalog vor dem Stichtag darf bewertet werden")
+        saved = mock.decide("admin", self.run_id, early["item_id"], {"decision": "DEVIATION", "comment": "Löschung erledigt.",
+                                                                     "remedy_action": "DELETION_DONE"}, NOW)
+        self.assertEqual(saved["items"][0]["decision"]["remedy_status"], "RESOLVED", "fester Stand wird gesetzt")
+        requested = next(i for i in self.items() if i["finding_code"] == "REQUESTED_IN_SOFA")
+        self.assertFalse(requested["can_decide"])
+        self.assertEqual(code(requested, confirm)[0], "not_required")
+
+    def test_b4_bulk_reports_unknown_ids(self):
+        revoked = [i for i in self.items() if i["finding_code"] == "REVOKED_IN_SOFA" and not i["decision"]]
+        body = {"decision": "CONFIRMED", "comment": "Im System gesperrt.", "item_ids": [revoked[0]["item_id"], 999999]}
+        result = mock.decide_bulk("admin", self.run_id, body, NOW)
+        self.assertEqual([(r["item_id"], r["ok"], r["code"]) for r in result["results"]],
+                         [(revoked[0]["item_id"], True, None), (999999, False, "item_not_found")])
 
     def test_mail_errors(self):
         self.assertFalse(hasattr(mock, "person_mail"), "Person anschreiben entfaellt in v1 (K4)")
@@ -427,7 +473,7 @@ class ControlProcessMockTests(unittest.TestCase):
             mock.decide_bulk("fuehrung", self.run_id, {**body, "item_ids": [clean["item_id"], late[0]["item_id"]]}, NOW)
         self.assertEqual(error.exception.code, "mixed_findings", "kein Befund zaehlt als eigener Wert (K6)")
         alone = mock.decide_bulk("fuehrung", self.run_id, {**body, "item_ids": [clean["item_id"]]}, NOW)
-        self.assertEqual(alone["results"][0]["code"], "not_required", "vorgepruefte Positionen sind keine Pflicht")
+        self.assertEqual(alone["results"][0]["code"], "flag_required", "vorgepruefte Positionen sind keine Pflicht")
 
     def test_complete_confirms_prechecked(self):
         for item in self.items():
@@ -443,8 +489,12 @@ class ControlProcessMockTests(unittest.TestCase):
             rows = archive.read("positionen.csv").decode("utf-8-sig").splitlines()
             self.assertNotIn("Liste", archive.read("siegel.txt").decode())
         clean = sum(1 for i in self.items() if not i["finding_code"])
-        self.assertEqual(sum(1 for row in rows if ";PRECHECKED;" in row), clean)
-        self.assertTrue(all("Petra Lindner" in row for row in rows if ";PRECHECKED;" in row))
+        self.assertEqual(sum(1 for row in rows if ";CONFIRMED_BY_COMPLETION;" in row), clean)
+        self.assertTrue(all("Petra Lindner" in row for row in rows if ";CONFIRMED_BY_COMPLETION;" in row))
+        self.assertIn("Einordnung", rows[0], "Prozesskontrolle: Einordnung statt Massnahme")
+        evidence = mock.evidence("fuehrung", self.run_id, NOW)
+        self.assertEqual(sum(1 for i in evidence["items"] if i["confirmed_by_completion"]), clean)
+        self.assertEqual(sum(1 for i in evidence["seal"]["items"] if i["confirmed_by_completion"]), clean)
 
     def test_reminder_reaches_open_task(self):
         overdue = next(i for i in self.open_items("OPEN_OVERDUE")
@@ -469,9 +519,8 @@ class ControlProcessMockTests(unittest.TestCase):
     def test_insight_is_read_only(self):
         item = self.open_items("LATE")[0]
         self.assertIsNone(mock.run_detail("admin", self.run_id, NOW)["my_capacity"])
-        with self.assertRaises(mock.MockError) as error:
-            mock.decide_bulk("admin", self.run_id, {"decision": "CONFIRMED", "comment": "x", "item_ids": [item["item_id"]]}, NOW)
-        self.assertEqual(error.exception.code, "not_reviewer")
+        result = mock.decide_bulk("admin", self.run_id, {"decision": "CONFIRMED", "comment": "x", "item_ids": [item["item_id"]]}, NOW)
+        self.assertEqual(result["results"][0]["code"], "not_reviewer", "9.0 B4: je Position im Ergebnis")
 
 
 class ControlRoleMockTests(unittest.TestCase):
@@ -671,7 +720,7 @@ class ControlRoleMockTests(unittest.TestCase):
         own = next(i for i in self.items("fuehrung") if i["can_decide"] and not i["decision"])
         mock.decide("fuehrung", self.skill, own["item_id"], {"decision": "CONFIRMED"}, NOW)
         done = mock.complete("fuehrung", self.skill, None, NOW)
-        self.assertEqual(done["completed"]["by"], "Petra Lindner", "Vertretung darf abschliessen (3.6)")
+        self.assertEqual(done["completed"]["by"]["name"], "Petra Lindner", "Vertretung darf abschliessen (3.6)")
         self.assertEqual(len(done["integrity"]["seal_digest"]), 64)
         _, content = mock.evidence_archive("akademie", self.skill, NOW)
         with zipfile.ZipFile(io.BytesIO(content)) as archive:
@@ -1199,6 +1248,62 @@ class ControlsLiveTests(unittest.TestCase):
         self.assertEqual(seen["data"], {"list_date": "2026-11-20", "replace": "true"})
         self.assertEqual(seen["files"], {"file": ("l.csv", b"x", "text/csv")})
         self.assertEqual(seen["headers"], {"X-User-Id": "9606"})
+
+    def test_bff_forwards_the_b4_routes(self):
+        self.sign_in(reviewer=True)
+        calls = []
+
+        async def request(method, path, user_id, *, params=None, payload=None, timeout=None):
+            calls.append((method, path, payload))
+            return {"items": [], "run": {}}
+
+        with patch("app.routes.controls.api_client.controls_request", request):
+            self.client.put("/api/controls/runs/5/items/9/decision", json={"decision": "CONFIRMED"})
+            self.client.delete("/api/controls/runs/5/items/9/decision")
+            self.client.post("/api/controls/runs/5/decisions/bulk", json={"item_ids": [9]})
+            self.client.put("/api/controls/runs/5/items/9/flag", json={"note": "x"})
+            self.client.delete("/api/controls/runs/5/items/9/flag")
+            self.client.post("/api/controls/runs/5/complete")
+            self.client.get("/api/controls/runs/5/evidence")
+            self.client.get("/api/controls/runs/5/items/9/tasks/77/logs")
+        self.assertEqual(calls, [
+            ("PUT", "/runs/5/items/9/decision", {"decision": "CONFIRMED"}), ("DELETE", "/runs/5/items/9/decision", None),
+            ("POST", "/runs/5/decisions/bulk", {"item_ids": [9]}), ("PUT", "/runs/5/items/9/flag", {"note": "x"}),
+            ("DELETE", "/runs/5/items/9/flag", None), ("POST", "/runs/5/complete", {}), ("GET", "/runs/5/evidence", None),
+            ("GET", "/runs/5/items/9/tasks/77/logs", None)])
+
+    def test_bff_builds_the_evidence_archive(self):
+        self.sign_in("SOFA-PAGE-CTRL")
+        mock._STATE.clear()
+        self.addCleanup(mock._STATE.clear)
+        heads = [h for h in mock.list_runs("admin", NOW)["items"] if h["control_type"] == "SYSTEM"]
+        done = next(h for h in heads if h["status"] == "COMPLETED")
+        running = next(h for h in heads if h["status"] == "OPEN")
+        evidence = {run_id: mock.evidence("admin", run_id, NOW) for run_id in (done["run_id"], running["run_id"])}
+        downloads = []
+
+        async def request(method, path, user_id, **kwargs):
+            return evidence[int(path.split("/")[2])]
+
+        async def download(path, user_id):
+            downloads.append(path)
+            return httpx.Response(200, content=b"Kennung\nk1\n")
+
+        with patch("app.routes.controls.api_client.controls_request", request), \
+                patch("app.routes.controls.api_client.controls_download", download):
+            refused = self.client.get(f"/api/controls/runs/{running['run_id']}/evidence.zip")
+            got = self.client.get(f"/api/controls/runs/{done['run_id']}/evidence.zip")
+        self.assertEqual((refused.status_code, refused.json()["detail"]["code"]), (409, "run_not_completed"))
+        self.assertEqual(got.status_code, 200)
+        self.assertIn("_nachweis.zip", got.headers["content-disposition"])
+        self.assertEqual(downloads, [f"/runs/{done['run_id']}/upload"])
+        with zipfile.ZipFile(io.BytesIO(got.content)) as archive:
+            names = set(archive.namelist())
+            self.assertTrue({"nachweis.json", "positionen.csv", "siegel.txt"} <= names)
+            self.assertEqual(archive.read(next(n for n in names if n.startswith("liste/"))), b"Kennung\nk1\n")
+            header = archive.read("positionen.csv").decode("utf-8-sig").splitlines()[0]
+            self.assertIn("Stand", header)
+            self.assertIn("bestätigt", archive.read("siegel.txt").decode())
 
 
 if __name__ == "__main__":

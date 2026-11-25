@@ -145,6 +145,11 @@ def upload_original(run_id: int, scenario: str = Query("akademie"), authz=Depend
     return _file(mock.upload_original, _scenario(scenario), run_id)
 
 
+@router.get("/runs/{run_id}/evidence")
+def evidence(run_id: int, scenario: str = Query("akademie"), authz=Depends(require_login)):
+    return _call(mock.evidence, _scenario(scenario), run_id)
+
+
 @router.get("/runs/{run_id}/evidence.zip")
 def evidence_archive(run_id: int, scenario: str = Query("akademie"), authz=Depends(require_login)):
     return _file(mock.evidence_archive, _scenario(scenario), run_id)

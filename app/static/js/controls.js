@@ -303,7 +303,7 @@
                 + `<button type="button" class="ui-flat-button ui-flat-button--icon" data-copy="${escapeHtml(integrity.seal_digest)}" aria-label="Siegel kopieren" title="Kopieren">${COPY}</button></div>`
             : "";
         return block("Abschluss", rows([
-            ["Abgeschlossen", `${escapeHtml(done.by)}, ${escapeHtml(Model.formatDateTime(done.at))}`],
+            ["Abgeschlossen", `${escapeHtml(done.by?.name)}, ${escapeHtml(Model.formatDateTime(done.at))}`],
             ["Kommentar", run.completion_comment ? escapeHtml(run.completion_comment) : null],
         ]) + `<div class="ctl-seal-head"><span>Siegel</span>${verified}</div>${seal}`);
     }

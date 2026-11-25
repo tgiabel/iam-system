@@ -586,7 +586,14 @@ Damit nichts liegen bleibt, gilt diese Liste für die Integrationssession:
    `replaced[].by` als `{id, name}`, Listenseite mit `null`-Namen und `name` bei der Spalte `Name`, Konten ohne Kennung
    (`account-unset:`), archivierte Kennung ohne Aufgabe, Stichtag von `REVOCATION_PENDING` gegen den Upload, Laufbeleg
    mit `rows`, `matched`, `findings`, `list_date`, `frozen_at`.
-4. **Pfade im Zielbild:** Übersicht `/iks`, Matrix `/iks/config`, Kontrollfenster `/iks/{run_id}` (Mock schon dort;
+   B4 (25.11.2026, Plan 9.0 Teil B4): Bewertung, Bulk, Auffälligkeit, Abschluss, `/evidence` und Aufgabenverlauf
+   durchgereicht. Das ZIP (`/api/controls/runs/{id}/evidence.zip`) baut `app/controls_evidence.py` aus `/evidence` und
+   `/upload`, für Mock und Echtbetrieb gleich (Spalten Stand, Zuordnung, Auffälligkeit; „Einordnung“ in der
+   Prozesskontrolle; vorgeprüfte Positionen als `CONFIRMED_BY_COMPLETION`). `match_item_id` steht an der Position, nicht
+   in `decision`. „Auffälligkeit erfassen“ hängt an `actions.can_decide` des Laufs (P/V, `OPEN`), weil `can_decide` der
+   Position bei unauffälligen System- und Prozesspositionen `false` ist; in der Rollenkontrolle weiter an der Position.
+   `integrity.verified` holt das Kontrollfenster beim Öffnen des Abschlusses aus `/evidence`. `completed.by` ist
+   `{id, name}`. Übersicht `/iks`, Matrix `/iks/config`, Kontrollfenster `/iks/{run_id}` (Mock schon dort;
    ohne `?mock=` führt `/iks` bis zur Ablösung weiter zum IKS-Werkzeug `/reports/iks`). **Einstieg** ist kein
    eigener Hauptmenüpunkt, sondern Admin › Kontrollsystem (Nutzer 24.11.2026, im Mock umgesetzt). **Sichtbarkeit**
    des Eintrags über `control_reviewer` bzw. `SOFA-PAGE-CTRL`; das Admin-Menü erscheint dafür auch ohne die übrigen
@@ -597,7 +604,10 @@ Damit nichts liegen bleibt, gilt diese Liste für die Integrationssession:
    Den Kachelstand (offen, in Bearbeitung, erledigt) leitet SOFA aus `status`, `started_at` und `progress` ab;
    `board_stage` liefert die API nicht mehr.
    Die Mock-Weiche entfernen; `pages.py` importiert den Mock dann nicht mehr.
-5. **Kennungskorrektur** in der Reihenfolge P10.
+5. **Kennungskorrektur** in der Reihenfolge P10 – erledigt am 25.11.2026: Beim Zuordnen mit „Kennung in SOFA ändern“
+   ruft das Kontrollfenster zuerst `POST /api/users/{id}/resources/{acc}/account-identifier` (Listenkennung,
+   Kommentar der Bewertung, `expected_account_identifier` = bisherige SOFA-Kennung bzw. `null`) und speichert
+   `IDENT_SOFA` erst nach Erfolg.
 6. **Zeitleiste vereinheitlichen** – erledigt am 24.11.2026: Die Grundform ist `.ui-timeline` in `ui.css`, mit Tag,
    Eintrag, Kopf, Notizblase und Fehlertext. Das Aufgabenmodal ergänzt neue Einträge und den Mailinhalt, das
    Kontrollfenster (`.ctr-tl`) die Marken Frist und Stichtag, verspätete und spätere Einträge sowie die Mailzeile.

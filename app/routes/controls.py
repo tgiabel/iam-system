@@ -7,11 +7,14 @@ Seiten, Sichtbarkeit und Schalter: app/controls_access.py.
 """
 from __future__ import annotations
 
+from urllib.parse import quote
+
 import httpx
 from fastapi import APIRouter, Body, Depends, File, Form, Request, UploadFile
 from fastapi.responses import JSONResponse, Response
 
-from app.api_client import api_client
+from app import controls_evidence
+from app.api_client import CONTROLS_UPLOAD_TIMEOUT_SECONDS, api_client
 from app.authz import AuthorizationContext, require_login
 from app.routes.shared import _error_content_from_response, internal_error
 
@@ -122,3 +125,71 @@ async def download_list(run_id: int, authz=Depends(require_login)):
         headers["Content-Disposition"] = response.headers["content-disposition"]
     return Response(response.content, media_type=response.headers.get("content-type", "application/octet-stream"),
                     headers=headers)
+
+
+# ---------- B4: Bewerten, Auffaelligkeit, Abschluss, Nachweis, Aufgabenverlauf ----------
+
+@router.put("/runs/{run_id}/items/{item_id}/decision")
+async def decide(run_id: int, item_id: int, payload: dict = Body(...), authz=Depends(require_login)):
+    return await _forward("PUT", f"/runs/{run_id}/items/{item_id}/decision", authz, payload=payload)
+
+
+@router.delete("/runs/{run_id}/items/{item_id}/decision")
+async def undecide(run_id: int, item_id: int, authz=Depends(require_login)):
+    return await _forward("DELETE", f"/runs/{run_id}/items/{item_id}/decision", authz)
+
+
+@router.post("/runs/{run_id}/decisions/bulk")
+async def decide_bulk(run_id: int, payload: dict = Body(...), authz=Depends(require_login)):
+    return await _forward("POST", f"/runs/{run_id}/decisions/bulk", authz, payload=payload)
+
+
+@router.put("/runs/{run_id}/items/{item_id}/flag")
+async def flag(run_id: int, item_id: int, payload: dict = Body(...), authz=Depends(require_login)):
+    return await _forward("PUT", f"/runs/{run_id}/items/{item_id}/flag", authz, payload=payload)
+
+
+@router.delete("/runs/{run_id}/items/{item_id}/flag")
+async def unflag(run_id: int, item_id: int, authz=Depends(require_login)):
+    return await _forward("DELETE", f"/runs/{run_id}/items/{item_id}/flag", authz)
+
+
+@router.post("/runs/{run_id}/complete")
+async def complete(run_id: int, payload: dict | None = Body(default=None), authz=Depends(require_login)):
+    return await _forward("POST", f"/runs/{run_id}/complete", authz, payload=payload or {})
+
+
+@router.get("/runs/{run_id}/evidence")
+async def evidence(run_id: int, authz=Depends(require_login)):
+    return await _forward("GET", f"/runs/{run_id}/evidence", authz)
+
+
+@router.get("/runs/{run_id}/items/{item_id}/tasks/{task_id}/logs")
+async def task_logs(run_id: int, item_id: int, task_id: int, authz=Depends(require_login)):
+    return await _forward("GET", f"/runs/{run_id}/items/{item_id}/tasks/{task_id}/logs", authz)
+
+
+@router.get("/runs/{run_id}/evidence.zip")
+async def evidence_archive(run_id: int, authz=Depends(require_login)):
+    """Archivierter Nachweis (Backend-Request 11): ZIP aus GET …/evidence und der Originalliste GET …/upload."""
+    if not authz.user_id:
+        return _no_identity()
+    try:
+        data = await api_client.controls_request("GET", f"/runs/{run_id}/evidence", authz.user_id,
+                                                 timeout=CONTROLS_UPLOAD_TIMEOUT_SECONDS)
+        run = data["run"]
+        if run.get("status") != "COMPLETED":
+            return JSONResponse({"detail": {"code": "run_not_completed",
+                                            "message": "Die Kontrolle ist noch nicht abgeschlossen."}},
+                                status_code=409, headers=NO_STORE)
+        upload = None
+        if run.get("upload"):
+            original = await api_client.controls_download(f"/runs/{run_id}/upload", authz.user_id)
+            upload = (run["upload"].get("filename") or "liste", original.content)
+        filename, content = controls_evidence.build_archive(data, upload)
+    except httpx.HTTPStatusError as exc:
+        return _api_error(exc)
+    except Exception as exc:
+        return internal_error(exc)
+    return Response(content, media_type="application/zip",
+                    headers={**NO_STORE, "Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}"})

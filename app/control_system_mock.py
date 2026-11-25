@@ -14,19 +14,17 @@ ihre Kennzahlen im Kopf werden aus den Positionen abgeleitet, damit Uebersicht u
 """
 from __future__ import annotations
 
-import csv
 import hashlib
-import io
 import json
 import os
 import random
-import zipfile
 from collections import Counter
 from datetime import date, datetime, time, timedelta
 from functools import lru_cache
 from zoneinfo import ZoneInfo
 
 from app import control_items_mock as items_mock
+from app import controls_evidence
 from app import control_process_mock as process_mock
 from app import control_role_mock as role_mock
 
@@ -155,7 +153,7 @@ FIXED_STATUS = {"DELETION_DONE": "RESOLVED", "DELETION_PENDING": "INITIATED", "R
                 "DONE_SINCE": "RESOLVED", "STILL_OPEN": "INITIATED", "APPLIED_SINCE": "RESOLVED"}
 # Pflichtbefunde, die ohne Massnahme als "kein Missstand" (CONFIRMED) gelten duerfen; sonst ist eine Abweichung Pflicht.
 CONFIRMABLE = {"NOT_IN_SOFA", "REVOKED_IN_SOFA", "LATE", "CANCELLED", "DUE_UNKNOWN", "SELF_INITIATED"}
-MATCH_ACTIONS = ("IDENT_SOFA", "IDENT_SYSTEM")
+MATCH_ACTIONS = ("IDENT_SOFA", "IDENT_SYSTEM", "OTHER")  # 9.0 B4: beim Zuordnen auch OTHER
 # Mails (finales Konzept 1.6, SD-API 0.4): abschaltbar (503 mail_disabled); Personen ohne eindeutiges Postfach
 # (422 recipient_no_mailbox). Im Mock hat Jana Fuchs kein eindeutiges Postfach.
 MAILS_ENABLED = True
@@ -454,7 +452,7 @@ def _build_system_run(run_id: int, subject: dict, created: datetime, period_from
         _refresh_system(run)
         if state == "done":
             last = _when(run["last"]["last_at"]) if run["last"] else created + timedelta(days=3)
-            by = run["last"]["name"] if run["last"] else PERSONS[holders[0]]
+            by = {"id": run["last"]["id"], "name": run["last"]["name"]} if run["last"] else _person(holders[0])
             comment = "Abweichungen mit dem IT-Betrieb abgestimmt." if run["deviations"] and rng.random() < 0.5 else None
             run["completed"] = {"at": _stamp(last + timedelta(minutes=rng.randint(3, 40))), "by": by, "comment": comment}
             run["seal_digest"] = _seal(run)
@@ -504,7 +502,7 @@ def _build_process_run(run_id: int, subject: dict, created: datetime, period_fro
     _refresh_system(run)
     if not current:
         last = _when(run["last"]["last_at"]) if run["last"] else created + timedelta(days=5)
-        run["completed"] = {"at": _stamp(last + timedelta(minutes=rng.randint(5, 50))), "by": PERSONS[by],
+        run["completed"] = {"at": _stamp(last + timedelta(minutes=rng.randint(5, 50))), "by": _person(by),
                             "comment": "Verspätungen mit IT und Office-Team besprochen." if run["deviations"] else None}
         _refresh_system(run)
         run["seal_digest"] = _seal(run)
@@ -611,7 +609,7 @@ def _build_role_run(run_id: int, subject: dict, created: datetime, period_from: 
     _refresh_system(run)
     if state == "done" and run["last"]:
         last = _when(run["last"]["last_at"])
-        run["completed"] = {"at": _stamp(last + timedelta(minutes=rng.randint(4, 40))), "by": run["last"]["name"],
+        run["completed"] = {"at": _stamp(last + timedelta(minutes=rng.randint(4, 40))), "by": {"id": run["last"]["id"], "name": run["last"]["name"]},
                             "comment": "Abweichungen mit den Teamleitungen abgestimmt." if run["deviations"] else None}
         _refresh_system(run)
         run["seal_digest"] = _seal(run)
@@ -757,8 +755,6 @@ def _detail(run: dict, persona: dict, now: datetime) -> dict:
     head = _head(run, persona, now)
     capacity = head["my_capacity"]
     blockers = _blockers(run)
-    progress = head["progress"]
-    decidable = progress["required"] - progress["decided"] - progress["self_blocked"]
     completed = run["status"] == "COMPLETED"
     return {
         **head,
@@ -768,10 +764,10 @@ def _detail(run: dict, persona: dict, now: datetime) -> dict:
         "integrity": {
             "evidence_digest": None if run["status"] == "AWAITING_UPLOAD" else _digest(f"evidence:{run['run_id']}"),
             "seal_digest": (run.get("seal_digest") or _digest(f"seal:{run['run_id']}")) if completed else None,
-            "verified": True if completed else None,
+            "verified": None,  # 9.0 B4: nachgerechnet nur in GET …/evidence
         },
         "actions": {
-            "can_decide": not completed and capacity is not None and decidable > 0,
+            "can_decide": capacity is not None and run["status"] == "OPEN",
             "can_complete": not completed and capacity is not None and not blockers,
             "complete_blockers": blockers,  # Wunsch: strukturiert statt Freitext
             "can_upload": not completed and capacity is not None and run["control_type"] == "SYSTEM",
@@ -936,24 +932,53 @@ def _locate(scenario: str, run_id: int, now: datetime) -> tuple[dict, dict]:
     return run, persona
 
 
-def _writable(run: dict, persona: dict, now: datetime) -> None:
-    """Schreibende Routen: abgeschlossene Laeufe sind gesperrt (E9); schreiben duerfen Prueferrolle und Vertretung
-    mit denselben Rechten (3.6)."""
+def _open_for_write(run: dict, now: datetime) -> None:
     if run["status"] == "COMPLETED":
         raise MockError(409, "run_completed", "Die Kontrolle ist abgeschlossen.")
-    if _capacity(run, persona["user_id"]) is None:
-        raise MockError(403, "not_reviewer", "Nur Inhaber der Prüferrolle oder der Vertretung können hier bearbeiten.")
     _STATE[(now.date(), run["run_id"])] = run
 
 
-def _item_view(item: dict, run: dict, persona: dict) -> dict:
+def _check_actor(run: dict, item: dict, persona: dict) -> None:
+    """9.0 B4: eigene Position (nur Rollenkontrolle) vor fehlender Pruefer-Eigenschaft."""
+    if run["control_type"] == "ROLE" and persona["user_id"] in item.get("_affected", {item["_subject"]}):
+        raise MockError(403, "self_affected", "Eigene Positionen entscheiden andere Prüfer.")
+    if _capacity(run, persona["user_id"]) is None:
+        raise MockError(403, "not_reviewer", "Nur Prüferrolle oder Vertretung dürfen bewerten.")
+
+
+def _writable(run: dict, persona: dict, now: datetime) -> None:
+    """Schreibende Routen am Lauf (Upload, Abschluss): abgeschlossene Laeufe sind gesperrt (E9); schreiben duerfen
+    Prueferrolle und Vertretung mit denselben Rechten (3.6)."""
+    _open_for_write(run, now)
+    if _capacity(run, persona["user_id"]) is None:
+        raise MockError(403, "not_reviewer", "Nur Inhaber der Prüferrolle oder der Vertretung können hier bearbeiten.")
+
+
+def _write_item(run: dict, persona: dict, item_id: int, now: datetime) -> dict:
+    """Pruefreihenfolge 9.0 B4: run_completed, item_not_found, self_affected, not_reviewer."""
+    _open_for_write(run, now)
+    item = _find_item(run, item_id)
+    _check_actor(run, item, persona)
+    return item
+
+
+def _rule(run: dict, item: dict, catalog: dict) -> str | None:
+    """Katalogschluessel der Position (9.0 B4): Auffaelligkeit vor Befund; None ohne Katalog."""
+    if item.get("flag"):
+        return "FLAG_CONTENT" if run["control_type"] == "ROLE" and item["item_kind"] == "CONTENT" else "FLAG"
+    code = item["finding_code"]
+    return code if code and code in catalog else None
+
+
+def _item_view(item: dict, run: dict, persona: dict, catalog: dict | None = None) -> dict:
     user = persona["user_id"]
     capacity = _capacity(run, user)
     mine = user in item.get("_affected", {item["_subject"]})
-    can_decide = capacity is not None and run["status"] == "OPEN"
-    if run["control_type"] == "ROLE":
-        # 3.6: Pruefer und Vertretung entscheiden, nur eigene Positionen nicht.
-        can_decide = can_decide and item["decision_required"] and not mine
+    catalog = _catalog(run) if catalog is None else catalog
+    # 9.0 B4: P/V, OPEN, nicht selbst betroffen (nur Rolle) und Pflicht oder Befund mit Katalog.
+    can_decide = (capacity is not None and run["status"] == "OPEN"
+                  and not (run["control_type"] == "ROLE" and mine)
+                  and (item["decision_required"] or _rule(run, item, catalog) is not None))
     return {
         "item_id": item["item_id"], "item_key": item["item_key"], "item_kind": item["item_kind"],
         "finding_code": item["finding_code"], "decision_required": item["decision_required"],
@@ -961,7 +986,10 @@ def _item_view(item: dict, run: dict, persona: dict) -> dict:
         # E3: in System- und Prozesskontrolle nur markiert, nicht gesperrt (Prozess: Person oder Ausloeser).
         "self_affected": mine,
         "can_decide": can_decide,
-        "decision": item["decision"],
+        # 9.0: die Zuordnung steht an der Position, nicht in der Bewertung (intern haelt der Mock sie dort).
+        "decision": {key: value for key, value in item["decision"].items() if key != "match_item_id"}
+        if item["decision"] else None,
+        "match_item_id": (item["decision"] or {}).get("match_item_id"),
         "assist": item["assist"],  # Wunsch: Mitwirkungsanfragen an der Position
         "flag": item.get("flag"),  # Wunsch: vom Pruefer erfasste Auffaelligkeit an einer Position ohne Befund
     }
@@ -971,7 +999,8 @@ def run_items(scenario: str, run_id: int, now: datetime | None = None) -> dict:
     """GET …/items: immer alle Positionen des Laufs (K7); Filter und Sortierung im Client."""
     now = now or berlin_now()
     run, persona = _locate(scenario, run_id, now)
-    return {"items": [_item_view(item, run, persona) for item in run["items"]]}
+    catalog = _catalog(run)
+    return {"items": [_item_view(item, run, persona, catalog) for item in run["items"]]}
 
 
 def _find_item(run: dict, item_id: int) -> dict:
@@ -983,7 +1012,9 @@ def _find_item(run: dict, item_id: int) -> dict:
 
 def _changed(run: dict, persona: dict, now: datetime, changed: list[dict]) -> dict:
     _refresh_system(run)
-    return {"items": [_item_view(item, run, persona) for item in changed], "run": _detail(run, persona, now)}
+    catalog = _catalog(run)
+    unique = list({id(item): item for item in changed}.values())
+    return {"items": [_item_view(item, run, persona, catalog) for item in unique], "run": _detail(run, persona, now)}
 
 
 def _release_partner(run: dict, item: dict, keep: int | None = None) -> list[dict]:
@@ -997,49 +1028,83 @@ def _release_partner(run: dict, item: dict, keep: int | None = None) -> list[dic
 
 
 def _apply_decision(run: dict, item: dict, body: dict, persona: dict, now: datetime) -> list[dict]:
-    """Bewertung pruefen und schreiben (9.4 plus Wunschfelder); liefert die geaenderten Positionen."""
+    """Bewertung pruefen und schreiben wie SD-API 9.0 B4 (decision_service._validate); liefert die geaenderten
+    Positionen. Den Akteur prueft der Aufrufer (_write_item bzw. je Position im Bulk)."""
     item_id = item["item_id"]
     value = body.get("decision")
-    comment = str(body.get("comment") or "").strip()
-    status = body.get("remedy_status") or None
-    action = body.get("remedy_action") or None
+    if value not in ("CONFIRMED", "DEVIATION"):
+        raise MockError(422, "decision_invalid", "decision ist CONFIRMED oder DEVIATION.", field="decision")
+    comment = str(body.get("comment") or "").strip() or None
     ref = str(body.get("remedy_ref") or "").strip() or None
+    for field, text, limit in (("comment", comment, 1000), ("remedy_ref", ref, 60)):
+        if text and len(text) > limit:
+            raise MockError(422, "too_long", f"{field} hat höchstens {limit} Zeichen.", field=field, limit=limit)
+    action = body.get("remedy_action") or None
+    status = body.get("remedy_status") or None
+    if status is not None and status not in ("RESOLVED", "INITIATED"):
+        raise MockError(422, "remedy_status_invalid", "remedy_status ist RESOLVED oder INITIATED.", field="remedy_status")
     match_id = body.get("match_item_id") or None
     role = run["control_type"] == "ROLE"
-    if role and _item_view(item, run, persona)["self_affected"]:
-        raise MockError(403, "self_affected", "Eigene Position: entscheidet ein anderer Prüfer bzw. die Vertretung.")
-    if not item["decision_required"]:
-        raise MockError(409, "not_required", "Die Position braucht keine Bewertung.")
-    if value not in ("CONFIRMED", "DEVIATION"):
-        raise MockError(422, "decision_invalid", "Bewertung fehlt.")
-    if len(comment) > 1000 or (ref and len(ref) > 60):
-        raise MockError(422, "too_long", "Kommentar höchstens 1000, Beleg höchstens 60 Zeichen.")
-    if not comment and (value == "DEVIATION" or item["finding_code"]):
-        raise MockError(422, "comment_required", "Kommentar fehlt.")
-    # Rollenkontrolle: unauffaellige Positionen werden bestaetigt (Rezertifizierung, O5); beanstandet wird ueber flag.
-    clean_role = role and not item["finding_code"] and not item.get("flag")
-    if not item["finding_code"] and not item.get("flag") and not (clean_role and value == "CONFIRMED"):
-        raise MockError(409, "flag_required", "Erst die Auffälligkeit beschreiben.")
-    if value == "CONFIRMED":
-        if item["decision_required"] and not clean_role and item["finding_code"] not in CONFIRMABLE:
-            raise MockError(422, "confirm_not_allowed", "Für diesen Befund ist eine Maßnahme nötig.")
-        status = action = ref = match_id = None
+    catalog = _catalog(run)
+    key = _rule(run, item, catalog)
+
+    if key is None:
+        if item["finding_code"]:
+            raise MockError(409, "not_required", "Diese Position wird nicht bewertet.")
+        if not item["decision_required"]:
+            if role:
+                raise MockError(409, "not_required", "Diese Position ist Beleg und wird nicht bewertet.")
+            raise MockError(409, "flag_required", "Ohne Befund zuerst eine Auffälligkeit erfassen.")
+        # Unauffaellige Pflichtposition der Rollenkontrolle: Rezertifizierung (BR 14.4, O5).
+        if value == "DEVIATION":
+            raise MockError(409, "flag_required", "Eine Abweichung braucht zuerst eine Auffälligkeit.")
+        if action:
+            raise MockError(422, "remedy_action_invalid", "Eine Bestätigung hat keine Maßnahme.", field="remedy_action")
+        if status:
+            raise MockError(422, "remedy_status_invalid", "Eine Bestätigung hat keinen Stand.", field="remedy_status")
+        if match_id:
+            raise MockError(422, "match_invalid", "Zuordnen gibt es nur zwischen NOT_IN_SOFA und MISSING_IN_SYSTEM.")
+    elif value == "CONFIRMED":
+        if match_id:
+            raise MockError(422, "match_invalid", "Eine Zuordnung ist immer eine Abweichung.")
+        if not catalog[key]["confirm"]:
+            raise MockError(422, "confirm_not_allowed", "Bei diesem Befund muss eine Maßnahme dokumentiert werden.")
+        if action:
+            raise MockError(422, "remedy_action_invalid", "Eine Bestätigung hat keine Maßnahme.", field="remedy_action")
+        if status:
+            raise MockError(422, "remedy_status_invalid", "Eine Bestätigung hat keinen Stand.", field="remedy_status")
+        if not comment:
+            raise MockError(422, "comment_required", "Eine Bestätigung trotz Befund braucht einen Kommentar.",
+                            field="comment")
     else:
-        if status not in ("RESOLVED", "INITIATED"):
-            raise MockError(422, "remedy_required", "Maßnahme behoben oder eingeleitet fehlt.")
-        catalog = _role_actions(run, item) if role else REMEDY_ACTIONS.get(item["finding_code"], ())
-        allowed = MATCH_ACTIONS if match_id else catalog + ("OTHER",)
+        if not action:
+            raise MockError(422, "remedy_required", "Eine Abweichung braucht eine Maßnahme.", field="remedy_action")
+        allowed = {entry["code"]: entry["status"] for entry in catalog[key]["actions"]}
+        if match_id:
+            allowed = {code: None for code in MATCH_ACTIONS}
         if action not in allowed:
-            raise MockError(422, "remedy_action_invalid", "Maßnahme passt nicht zum Befund.")
-        if FIXED_STATUS.get(action, status) != status:
-            raise MockError(422, "remedy_status_invalid", "Status passt nicht zur Maßnahme.")
+            raise MockError(422, "remedy_action_invalid", f"Maßnahme {action} passt nicht zu dieser Position.",
+                            field="remedy_action")
+        fixed = allowed[action]
+        if fixed:
+            if status not in (None, fixed):
+                raise MockError(422, "remedy_status_invalid", f"Bei {action} ist der Stand {fixed}.", field="remedy_status")
+            status = fixed
+        elif not status:
+            raise MockError(422, "remedy_required", "Eine Abweichung braucht einen Stand.", field="remedy_status")
+        if not comment:
+            raise MockError(422, "comment_required", "Eine Abweichung braucht einen Kommentar.", field="comment")
+    if value == "CONFIRMED":
+        action = status = None
+
     partner = None
     if match_id:
-        partner = _find_item(run, int(match_id))
-        own_partner = (partner["decision"] or {}).get("match_item_id")
-        if ({item["finding_code"], partner["finding_code"]} != MATCH_CLASSES
+        partner = next((other for other in run["items"] if other["item_id"] == int(match_id)), None)
+        own_partner = ((partner or {}).get("decision") or {}).get("match_item_id")
+        if (partner is None or partner is item or {item["finding_code"], partner["finding_code"]} != MATCH_CLASSES
                 or (partner["decision"] and own_partner != item_id)):
-            raise MockError(422, "match_invalid", "Zuordnung nur zwischen offener Zeile nur in Liste und nur in SOFA.")
+            raise MockError(422, "match_invalid",
+                            "Zuordnen nur zu einer offenen Gegenposition (NOT_IN_SOFA ↔ MISSING_IN_SYSTEM).")
     changed = [item] + _release_partner(run, item, keep=partner["item_id"] if partner else None)
     item["decision"] = _decision(value, action, status, comment, persona["user_id"], now, ref=ref,
                                  match=partner["item_id"] if partner else None)
@@ -1054,8 +1119,8 @@ def decide(scenario: str, run_id: int, item_id: int, body: dict, now: datetime |
     """PUT …/items/{item_id}/decision nach 9.4, plus remedy_action, remedy_ref und match_item_id (Wunsch)."""
     now = now or berlin_now()
     run, persona = _locate(scenario, run_id, now)
-    _writable(run, persona, now)
-    return _changed(run, persona, now, _apply_decision(run, _find_item(run, item_id), body, persona, now))
+    item = _write_item(run, persona, item_id, now)
+    return _changed(run, persona, now, _apply_decision(run, item, body, persona, now))
 
 
 BULK_MAX = 200
@@ -1067,22 +1132,27 @@ def decide_bulk(scenario: str, run_id: int, body: dict, now: datetime | None = N
     Jede Position wird wie bei PUT …/decision geprueft und mit Bearbeiter gespeichert; die Antwort meldet je ID das
     Ergebnis im Muster der Task-Bulk-Routen. Zuordnungen gehen nur einzeln."""
     now = now or berlin_now()
-    run, persona = _locate(scenario, run_id, now)
-    _writable(run, persona, now)
     ids = _bulk_ids(body)
     if body.get("match_item_id"):
         raise MockError(422, "match_invalid", "Zuordnen geht nur einzeln.")
-    items = [_find_item(run, item_id) for item_id in ids]
-    if len({item["finding_code"] for item in items}) != 1:
-        raise MockError(422, "mixed_findings", "Gemeinsam bewerten geht nur bei Positionen mit demselben Befund.")
+    run, persona = _locate(scenario, run_id, now)
+    _open_for_write(run, now)
+    by_id = {item["item_id"]: item for item in run["items"]}
+    # 9.0 B4: mixed_findings nur ueber die gefundenen Positionen; unbekannte IDs als Ergebnis item_not_found.
+    if len({by_id[item_id]["finding_code"] for item_id in ids if item_id in by_id}) > 1:
+        raise MockError(422, "mixed_findings", "Gemeinsam bewertet werden nur Positionen mit demselben Befund.")
     payload = {key: body.get(key) for key in ("decision", "remedy_status", "remedy_action", "remedy_ref", "comment")}
     results, changed = [], []
-    for item in items:
+    for item_id in ids:
         try:
+            item = by_id.get(item_id)
+            if item is None:
+                raise MockError(404, "item_not_found", f"Position [{item_id}] gehört nicht zu diesem Lauf.")
+            _check_actor(run, item, persona)
             changed += _apply_decision(run, item, payload, persona, now)
-            results.append({"item_id": item["item_id"], "ok": True})
+            results.append({"item_id": item_id, "ok": True, "code": None, "message": None})
         except MockError as error:
-            results.append({"item_id": item["item_id"], "ok": False, "code": error.code, "message": error.message})
+            results.append({"item_id": item_id, "ok": False, "code": error.code, "message": error.message})
     return {"results": results, **_changed(run, persona, now, changed)}
 
 
@@ -1097,10 +1167,9 @@ def undecide(scenario: str, run_id: int, item_id: int, now: datetime | None = No
     """DELETE …/decision: setzt die Bewertung zurueck, bei einer Zuordnung beide Positionen."""
     now = now or berlin_now()
     run, persona = _locate(scenario, run_id, now)
-    _writable(run, persona, now)
-    item = _find_item(run, item_id)
-    if run["control_type"] == "ROLE" and not _item_view(item, run, persona)["can_decide"]:
-        raise MockError(403, "self_affected", "Eigene Position: entscheidet ein anderer Prüfer bzw. die Vertretung.")
+    item = _write_item(run, persona, item_id, now)
+    if not item["decision"]:
+        raise MockError(409, "decision_not_found", "Die Position ist nicht bewertet.")
     changed = [item] + _release_partner(run, item)
     item["decision"] = None
     return _changed(run, persona, now, changed)
@@ -1154,7 +1223,7 @@ def complete(scenario: str, run_id: int, comment: str | None, now: datetime | No
     blockers = _blockers(run)
     if blockers:
         raise MockError(409, "incomplete", "Die Kontrolle kann noch nicht abgeschlossen werden.", blockers=blockers)
-    run["completed"] = {"at": _stamp(now), "by": PERSONS[persona["user_id"]], "comment": comment}
+    run["completed"] = {"at": _stamp(now), "by": _person(persona["user_id"]), "comment": comment}
     _refresh_system(run)
     run["seal_digest"] = _seal(run)
     return _detail(run, persona, now)
@@ -1200,12 +1269,9 @@ def flag(scenario: str, run_id: int, item_id: int, body: dict, now: datetime | N
     bewertet wird sie mit einer freien Massnahme (OTHER)."""
     now = now or berlin_now()
     run, persona = _locate(scenario, run_id, now)
-    _writable(run, persona, now)
-    item = _find_item(run, item_id)
-    if item["finding_code"] or item["decision"]:
-        raise MockError(409, "flag_not_allowed", "Nur an Positionen ohne Befund und ohne Bewertung.")
-    if run["control_type"] == "ROLE" and not (item["decision_required"] and _item_view(item, run, persona)["can_decide"]):
-        raise MockError(409, "flag_not_allowed", "Nur an eigenen Pflichtpositionen ohne Befund.")
+    item = _write_item(run, persona, item_id, now)
+    if item["finding_code"] or item["decision"] or (run["control_type"] == "ROLE" and not item["decision_required"]):
+        raise MockError(409, "flag_not_allowed", "Eine Auffälligkeit gibt es nur an unbewerteten Positionen ohne Befund.")
     note = str((body or {}).get("note") or "").strip()
     if not note:
         raise MockError(422, "note_required", "Auffälligkeit beschreiben.")
@@ -1220,12 +1286,9 @@ def unflag(scenario: str, run_id: int, item_id: int, now: datetime | None = None
     """Wunsch DELETE …/items/{item_id}/flag: Auffaelligkeit zuruecknehmen, samt ihrer Bewertung."""
     now = now or berlin_now()
     run, persona = _locate(scenario, run_id, now)
-    _writable(run, persona, now)
-    item = _find_item(run, item_id)
+    item = _write_item(run, persona, item_id, now)
     if not item.get("flag"):
-        raise MockError(409, "flag_not_found", "Keine Auffälligkeit erfasst.")
-    if run["control_type"] == "ROLE" and not _item_view(item, run, persona)["can_decide"]:
-        raise MockError(403, "not_reviewer", "Diese Position entscheidet die Prüferrolle bzw. die Vertretung.")
+        raise MockError(409, "flag_not_found", "Die Position hat keine Auffälligkeit.")
     item["flag"] = item["decision"] = None
     item["decision_required"] = item.get("_base_required", False)  # Rollenkontrolle: bleibt Pflicht
     return _changed(run, persona, now, [item])
@@ -1239,68 +1302,77 @@ def upload_original(scenario: str, run_id: int, now: datetime | None = None) -> 
     return run["upload"]["filename"], run["upload_content"]
 
 
-def evidence_archive(scenario: str, run_id: int, now: datetime | None = None) -> tuple[str, bytes]:
-    """Archivierter Nachweis als ZIP: Originalliste, versiegelte Gesamtfassung (GET …/evidence), Positionen als CSV
-    und eine Siegel-Datei. Im Echtbetrieb baut der BFF das ZIP aus /evidence und /upload."""
+def _confirmed_by_completion(run: dict, item: dict) -> bool:
+    """P8: vorgepruefte Prozesspositionen gelten mit dem Abschluss als bestaetigt."""
+    return (run["status"] == "COMPLETED" and run["control_type"] == "PROCESS" and not item["finding_code"]
+            and not item.get("flag") and not item["decision"])
+
+
+def _seal_json(run: dict) -> dict | None:
+    """Siegelumfang nach 9.0 B4 (final 3.5); im Siegel ist flag.by die User-ID."""
+    if not run["completed"]:
+        return None
+    keys = {item["item_id"]: item["item_key"] for item in run["items"]}
+    items = []
+    for item in run["items"]:
+        decision, flag = item["decision"] or {}, item.get("flag")
+        items.append({
+            "item_key": item["item_key"], "decision": decision.get("value"), "remedy_action": decision.get("remedy_action"),
+            "remedy_status": decision.get("remedy_status"), "remedy_ref": decision.get("remedy_ref"),
+            "match_item_key": keys.get(decision.get("match_item_id")),
+            "flag": {"note": flag["note"], "by": flag["by"]["id"], "at": flag["at"]} if flag else None,
+            "comment": decision.get("comment"), "decided_by_user_id": (decision.get("by") or {}).get("id"),
+            "decided_at": decision.get("at"), "confirmed_by_completion": _confirmed_by_completion(run, item),
+        })
+    return {"run_id": run["run_id"], "control_type": run["control_type"], "subject": run["subject"],
+            "reviewer_role": _person_role(run["reviewer_role_id"]),
+            "deputy_role": _person_role(run["deputy_role_id"]) if run.get("deputy_role_id") else None,
+            "period": {"from": _stamp(run["period_from"]), "to": _stamp(run["created_at"])},
+            "upload_sha256": (run["upload"] or {}).get("sha256"), "replaced": (run["upload"] or {}).get("replaced", []),
+            "completed_by_user_id": run["completed"]["by"]["id"], "completed_at": run["completed"]["at"],
+            "completion_comment": run["completed"]["comment"],
+            "items": sorted(items, key=lambda entry: entry["item_key"])}
+
+
+def _person_role(role_id: int) -> dict:
+    role = _role_with_holders(role_id)
+    return {"id": role["id"], "name": role["name"]}
+
+
+def evidence(scenario: str, run_id: int, now: datetime | None = None) -> dict:
+    """GET …/evidence nach 9.0 B4: Laufdetail mit nachgerechnetem integrity, alle Positionen nach item_id mit
+    eingefrorenem Payload (ohne Live-Felder), Bewertung, Zuordnung, Auffaelligkeit und Siegel."""
     now = now or berlin_now()
     run, persona = _locate(scenario, run_id, now)
+    detail = _detail(run, persona, now)
+    awaiting = run["status"] == "AWAITING_UPLOAD"
+    integrity = {**detail["integrity"], "verified": None if awaiting else True}  # der Mock wird nicht manipuliert
+    detail["integrity"] = integrity
+    keys = {item["item_id"]: item["item_key"] for item in run["items"]}
+    items = []
+    for item in sorted(run["items"], key=lambda entry: entry["item_id"]):
+        decision = item["decision"]
+        match_id = (decision or {}).get("match_item_id")
+        items.append({
+            "item_id": item["item_id"], "item_key": item["item_key"], "item_kind": item["item_kind"],
+            "finding_code": item["finding_code"], "decision_required": item["decision_required"],
+            "payload": item["payload"],
+            "decision": {key: decision[key] for key in ("value", "remedy_action", "remedy_status", "remedy_ref",
+                                                         "comment", "by", "at")} if decision else None,
+            "match_item_id": match_id, "match_item_key": keys.get(match_id),
+            "flag": item.get("flag"), "confirmed_by_completion": _confirmed_by_completion(run, item),
+        })
+    return {"run": detail, "items": items, "seal": _seal_json(run), "integrity": integrity}
+
+
+def evidence_archive(scenario: str, run_id: int, now: datetime | None = None) -> tuple[str, bytes]:
+    """Archivierter Nachweis als ZIP aus evidence() und der Originalliste, wie der BFF im Echtbetrieb."""
+    now = now or berlin_now()
+    run, _ = _locate(scenario, run_id, now)
     if run["status"] != "COMPLETED":
         raise MockError(409, "run_not_completed", "Die Kontrolle ist noch nicht abgeschlossen.")
-    detail = _detail(run, persona, now)
-    items = [_item_view(item, run, persona) for item in run["items"]]
-    display_id = detail["display_id"]
-    integrity = detail["integrity"]
-    upload = run["upload"] or {}
-
-    completed = run["completed"] or {}
-    table = io.StringIO()
-    writer = csv.writer(table, delimiter=";")
-    tail = ["Befund", "Bewertung", "Maßnahme", "Beleg", "Kommentar", "Bewertet von", "Bewertet am"]
-    if run["control_type"] == "PROCESS":
-        writer.writerow(["Position", "Prozess", "Art", "Person", "PNR", "Frist", "Entzüge", "Verspätet", "Offen", *tail])
-    elif run["control_type"] == "ROLE":
-        writer.writerow(["Position", "Art", "Person", "PNR", "Status", "Änderung", *tail])
-    else:
-        writer.writerow(["Position", "Art", "Zeile", "Kennung Liste", "Kennung SOFA", *tail])
-    for item in items:
-        payload, decision = item["payload"], item["decision"] or {}
-        if run["control_type"] == "PROCESS":
-            # Vorgepruefte Positionen gelten mit dem Abschluss als bestaetigt (Dialog 23.11.2026).
-            if not decision and not item["finding_code"]:
-                decision = {"value": "PRECHECKED", "by": {"name": completed.get("by", "")}, "at": completed.get("at", "")}
-            process, tasks = payload["process"], payload["tasks"]
-            head = [item["item_key"], process["id"], process["label"], payload["person"]["name"], payload["person"]["pnr"],
-                    process["due"] or "", len(tasks), sum(1 for task in tasks if task["late_days"]),
-                    sum(1 for task in tasks if task["status"] in ("OPEN", "IN_PROGRESS"))]
-        elif run["control_type"] == "ROLE":
-            person = payload.get("person") or {}
-            name = person.get("name") or (payload.get("role") or {}).get("name", "")
-            status = payload.get("status") or (payload.get("process") or {}).get("label", "")
-            head = [item["item_key"], item["item_kind"], name, person.get("pnr", ""), status, payload.get("change") or ""]
-        else:
-            listed, sofa = payload.get("list") or {}, payload.get("sofa") or {}
-            head = [item["item_key"], item["item_kind"], listed.get("line", ""), listed.get("identifier", ""),
-                    sofa.get("identifier", "")]
-        writer.writerow([*head, item["finding_code"] or "", decision.get("value", ""), decision.get("remedy_action", ""),
-                         decision.get("remedy_ref", ""), decision.get("comment", ""),
-                         (decision.get("by") or {}).get("name", ""), decision.get("at", "")])
-
-    seal = "\n".join([
-        f"Kontrolle: {display_id} · {run['subject']['name']}",
-        f"Abgeschlossen: {completed.get('at', '')} von {completed.get('by', '')}",
-        f"Siegel (SHA-256): {integrity['seal_digest']}",
-        f"Belege (SHA-256): {integrity['evidence_digest']}",
-        *([f"Liste {upload['filename']} (SHA-256): {upload['sha256']}"] if upload else []),
-        "",
-    ])
-    buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
-        archive.writestr("nachweis.json", json.dumps({"run": detail, "items": items}, ensure_ascii=False, indent=2))
-        archive.writestr("positionen.csv", "\ufeff" + table.getvalue())
-        archive.writestr("siegel.txt", seal)
-        if run.get("upload_content"):
-            archive.writestr(f"liste/{upload['filename']}", run["upload_content"])
-    return f"{display_id}_nachweis.zip", buffer.getvalue()
+    upload = (run["upload"]["filename"], run["upload_content"]) if run.get("upload_content") else None
+    return controls_evidence.build_archive(evidence(scenario, run_id, now), upload)
 
 
 def sample_list(scenario: str, run_id: int, variant: str, now: datetime | None = None) -> tuple[str, bytes]:
@@ -1353,11 +1425,29 @@ def task_logs(scenario: str, run_id: int, item_id: int, task_id: int, now: datet
     now = now or berlin_now()
     run, _ = _locate(scenario, run_id, now)
     item = _find_item(run, item_id)
-    task = next((task for task in item["payload"].get("tasks") or [] if task["id"] == task_id), None)
+    # 9.0 B4: jede Aufgabe aus dem eingefrorenen Beleg (task, tasks[], granted_by, auch verschachtelt).
+    task = _payload_tasks(item["payload"]).get(task_id)
     if task is None:
         raise MockError(404, "task_not_found", "Aufgabe gehört nicht zu dieser Position.")
+    if not item["payload"].get("process") or task not in (item["payload"].get("tasks") or []):
+        return []  # der Mock kennt Verlaeufe nur fuer Entzugsaufgaben der Prozesskontrolle
     return [entry for entry in process_mock.task_log(task, item["payload"]["process"], run["created_at"], PERSONS)
             if datetime.fromisoformat(entry["timestamp"]) <= now]
+
+
+def _payload_tasks(value) -> dict:
+    found = {}
+    if isinstance(value, dict):
+        for key, child in value.items():
+            if key in ("task", "granted_by") and isinstance(child, dict) and isinstance(child.get("id"), int):
+                found[child["id"]] = child
+            elif key == "tasks" and isinstance(child, list):
+                found.update({entry["id"]: entry for entry in child if isinstance(entry, dict) and "id" in entry})
+            found.update(_payload_tasks(child))
+    elif isinstance(value, list):
+        for child in value:
+            found.update(_payload_tasks(child))
+    return found
 
 
 def _reminder_block(run: dict, task: dict) -> str:

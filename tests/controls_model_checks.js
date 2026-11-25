@@ -233,8 +233,11 @@ assert.equal(R.buildDecision({ option: "MATCH", side: "SYSTEM", comment: "x", st
 
 // Nach dem Speichern: zugeordnete Positionen sind eine Zeile mit beiden Hälften.
 const decision = { value: "DEVIATION", remedy_action: "IDENT_SOFA", remedy_status: "RESOLVED", comment: "x", by: { name: "Kai Seidel" } };
-items[2].decision = { ...decision, match_item_id: 4 };
-items[3].decision = { ...decision, match_item_id: 3 };
+// 9.0: match_item_id steht an der Position, nicht in der Bewertung.
+items[2].decision = decision;
+items[2].match_item_id = 4;
+items[3].decision = decision;
+items[3].match_item_id = 3;
 rows = R.buildRows(items);
 assert.equal(rows.length, 6);
 const pair = rows.find(row => row.matched);
@@ -302,7 +305,7 @@ assert.equal(history[0].detail, "über Team Nord");
 assert.equal(R.verdictOf(rows[0]).title, "Stimmt überein");
 assert.equal(R.findingText({ items: [{ finding_code: "REVOKED_IN_SOFA" }], sofa: { revoked_at: "2026-05-15" } }),
     "In SOFA am 15.05.2026 entzogen, im System noch vorhanden");
-assert.equal(R.findingText({ items: [{ finding_code: "NOT_IN_SOFA", decision: { match_item_id: 7 } }],
+assert.equal(R.findingText({ items: [{ finding_code: "NOT_IN_SOFA", decision: {}, match_item_id: 7 }],
     list: { identifier: "greta.becker" }, sofa: { identifier: "greta.ulrich" } }),
     "Kennung weicht ab: greta.becker in der Liste, greta.ulrich in SOFA");
 assert.equal(R.outcomeOf({ value: "DEVIATION", remedy_status: "INITIATED" }).label, "Maßnahme eingeleitet");

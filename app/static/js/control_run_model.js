@@ -108,7 +108,8 @@
 
     // ---------- Zeilen ----------
 
-    // Eine Zeile je Kennung; zwei zugeordnete Positionen (match_item_id) werden zu einer Zeile zusammengelegt.
+    // Eine Zeile je Kennung; zwei zugeordnete Positionen (match_item_id an der Position, 9.0) werden zu einer Zeile
+    // zusammengelegt.
     function buildRows(items) {
         const byId = new Map(items.map(item => [item.item_id, item]));
         const used = new Set();
@@ -116,7 +117,7 @@
         items.forEach(item => {
             if (used.has(item.item_id)) return;
             used.add(item.item_id);
-            const partner = byId.get(item.decision?.match_item_id);
+            const partner = byId.get(item.match_item_id);
             if (item.item_kind !== "ACCOUNT") {
                 rows.push({ id: item.item_id, kind: "UNCOVERED", items: [item], list: null, sofa: null });
                 return;
@@ -320,10 +321,10 @@
             : { id: "initiated", label: "Maßnahme eingeleitet" };
     }
 
-    function decisionLabel(decision) {
+    function decisionLabel(decision, row) {
         if (!decision) return "";
         if (decision.value === "CONFIRMED") return "Kein Missstand";
-        if (decision.match_item_id) return `Zugeordnet · ${STATUS_LABELS[decision.remedy_status] || ""}`;
+        if (row?.matched || MATCH_REMEDIES.includes(decision.remedy_action)) return `Zugeordnet · ${STATUS_LABELS[decision.remedy_status] || ""}`;
         return outcomeOf(decision).label;
     }
 
@@ -359,11 +360,12 @@
     function formFrom(row) {
         const decision = primary(row).decision;
         if (!decision) return { option: "", status: "", ref: "", comment: "", matchId: null, side: "SOFA" };
-        const match = Boolean(decision.match_item_id);
+        const matchId = primary(row).match_item_id || null;
+        const match = Boolean(matchId);
         return {
             option: decision.value === "CONFIRMED" ? "CONFIRM" : match ? "MATCH" : decision.remedy_action,
             status: decision.remedy_status || "", ref: decision.remedy_ref || "", comment: decision.comment || "",
-            matchId: decision.match_item_id || null, side: decision.remedy_action === "IDENT_SYSTEM" ? "SYSTEM" : "SOFA",
+            matchId, side: decision.remedy_action === "IDENT_SYSTEM" ? "SYSTEM" : "SOFA",
         };
     }
 
@@ -406,7 +408,7 @@
     function findingText(row) {
         const item = primary(row);
         const sofa = row.sofa || {};
-        if (item.decision?.match_item_id && row.list && row.sofa) {
+        if (item.match_item_id && row.list && row.sofa) {
             return `Kennung weicht ab: ${row.list.identifier} in der Liste, ${row.sofa.identifier} in SOFA`;
         }
         switch (item.finding_code) {

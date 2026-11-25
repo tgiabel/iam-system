@@ -69,6 +69,10 @@
     const editable = () => Boolean(state.run?.my_capacity) && state.run.status === "OPEN";
     // Je Position: darf ich sie jetzt bewerten? (Rollenkontrolle: eigene Positionen gesperrt, Vertretung nur ihre, E2)
     const canEdit = row => state.run?.status === "OPEN" && Boolean(M.primary(row)?.can_decide);
+    // Auffälligkeit erfassen (9.0 B4): Unauffällige System- und Prozesspositionen haben can_decide = false, bis eine
+    // Auffälligkeit erfasst ist; dafür reicht P/V am offenen Lauf. Rollenkontrolle: nur, wo die Person entscheiden darf.
+    const canFlag = row => state.run?.status === "OPEN" && Boolean(state.run.actions?.can_decide)
+        && (ctx.control_type !== "ROLE" || Boolean(M.primary(row)?.can_decide));
     const flaggable = row => (M.flaggable ? M.flaggable(row) : ["clean", "hint"].includes(M.rowState(row)));
     // Positionen gibt es in der Systemkontrolle erst mit der Liste, sonst ab der Erzeugung.
     const hasPositions = () => Boolean(state.run && (view || state.run.upload));
@@ -140,12 +144,23 @@
             + `<button type="button" class="ui-icon-button ctr-icon-btn" data-copy="${esc(value)}" data-copy-label="${esc(label)}" `
             + `aria-label="${esc(label)} kopieren" title="Kopieren">${COPY}</button></span>` : "";
         return [
-            ["Abgeschlossen", `${esc(done.by)}, ${esc(C.formatDateTime(done.at))}`],
+            ["Abgeschlossen", `${esc(done.by?.name)}, ${esc(C.formatDateTime(done.at))}`],
             ["Kommentar", run.completion_comment ? esc(run.completion_comment) : ""],
             ["Siegel", integrity.seal_digest ? `${digest(integrity.seal_digest, "Siegel")}${verified}` : ""],
             ["Belege", digest(integrity.evidence_digest, "Prüfsumme")],
             ["Liste", digest(run.upload?.sha256, "Prüfsumme")],
         ];
+    }
+
+    // 9.0 B4: integrity.verified rechnet nur GET …/evidence nach; einmal je Seitenaufruf beim Öffnen des Abschlusses.
+    async function verifyIntegrity() {
+        if (state.verifying || state.run?.status !== "COMPLETED" || state.run.integrity?.verified != null) return;
+        state.verifying = true;
+        const { ok, data } = await send(runUrl("/evidence"), { method: "GET" });
+        state.verifying = false;
+        if (!ok || !data?.integrity) return;
+        state.run.integrity = data.integrity;
+        $("ctr-done-pop").innerHTML = donePop(state.run);
     }
 
     function donePop(run) {
@@ -321,7 +336,7 @@
         const rowState = M.rowState(row);
         const buttons = [];
         if (canEdit(row) && rowState === "open") buttons.push(iconButton("edit", PENCIL, "Bearbeiten", " is-primary"));
-        if (canEdit(row) && flaggable(row)) buttons.push(iconButton("flag", WARN, "Auffälligkeit erfassen", " is-warn"));
+        if (canFlag(row) && flaggable(row)) buttons.push(iconButton("flag", WARN, "Auffälligkeit erfassen", " is-warn"));
         if (CONTACT_STATES.has(rowState) && contactsOf(row).length) {
             buttons.push(iconButton("contact", MAIL, "Anschreiben", "", ' aria-haspopup="menu" aria-expanded="false"'));
         }
@@ -619,7 +634,7 @@
     function panelRows(row) {
         const span = view?.span || (row.kind === "UNCOVERED" ? 7 : 9);
         const tr = panelTr(row, state.mode === "flag" ? "error" : M.tone(row));
-        if (state.mode === "flag" && canEdit(row)) return tr(`<td colspan="${span - 1}">${flagPanel()}</td>`, true, true);
+        if (state.mode === "flag" && canFlag(row)) return tr(`<td colspan="${span - 1}">${flagPanel()}</td>`, true, true);
         // Ansichten mit editPrefix zeigen ihre Belege auch über dem Editor (Prozesskontrolle: die Zeile hat nur Kennzahlen).
         if (state.mode === "edit" && canEdit(row)) {
             const prefix = view?.editPrefix?.(row, tr) || "";
@@ -653,6 +668,36 @@
             `<button type="button" data-value="${value}" aria-pressed="${state.form[field] === value}">${esc(label)}</button>`).join("")}</div>`;
     }
 
+    // Listen- und SOFA-Seite eines Paars, egal von welcher Zeile aus zugeordnet wird.
+    function matchSides(row) {
+        const other = rowOfItem(state.form?.matchId);
+        return { list: row.list || other?.list, sofa: row.sofa || other?.sofa };
+    }
+
+    // P10: zuerst die Kennung in SOFA korrigieren (SOFA-FN-EDITACC, mit der bisherigen Kennung als Erwartung), erst
+    // nach Erfolg die Zuordnung als IDENT_SOFA speichern. Der Kommentar der Bewertung ist die Begründung.
+    async function correctIdentifier(row, comment) {
+        const { list, sofa } = matchSides(row);
+        const resourceId = state.run?.evidence?.account_resource?.id;
+        if (!list?.identifier || !sofa?.person?.id || !resourceId) {
+            editorError("Kennung lässt sich hier nicht korrigieren");
+            return false;
+        }
+        const built = Contract.buildAccountIdentifierPayload({
+            accountIdentifier: list.identifier, comment, expectedAccountIdentifier: sofa.identifier,
+        });
+        if (!built.ok) {
+            editorError(built.message);
+            return false;
+        }
+        if (ctx.mock) return true;
+        const { ok, data } = await send(`/api/users/${sofa.person.id}/resources/${resourceId}/account-identifier`, {
+            method: "POST", headers: JSON_HEADERS, body: JSON.stringify(built.payload),
+        });
+        if (!ok) editorError(apiErrorMessage(data, "Kennung konnte nicht korrigiert werden."));
+        return ok;
+    }
+
     function partnerLabel(row) {
         if (row.matched) return `${row.sofa?.identifier || "–"} · ${row.sofa?.person?.name || ""}`;
         const other = rowOfItem(state.form.matchId);
@@ -673,8 +718,9 @@
             return `<div class="ctr-cands">${buttons}</div>`;
         }
         const change = row.matched ? "" : ` <button type="button" class="ui-link-btn" data-unmatch>ändern</button>`;
-        const listIdent = row.list?.identifier;
-        const fix = form.side === "SOFA" && ctx.can_edit_accounts && listIdent
+        const sides = matchSides(row);
+        const listIdent = sides.list?.identifier;
+        const fix = form.side === "SOFA" && ctx.can_edit_accounts && listIdent && sides.sofa?.person
             ? `<label class="ctr-check"><input type="checkbox" data-field="fix"${form.fix ? " checked" : ""}> Kennung in SOFA auf <span class="ui-table-mono">${esc(listIdent)}</span> ändern</label>`
             : "";
         return `<div class="ctr-ed-line"><span class="ctr-sign">⇄</span><strong>${esc(partnerLabel(row))}</strong>${change}`
@@ -872,6 +918,7 @@
             return;
         }
         const fix = state.form.option === "MATCH" && state.form.side === "SOFA" && state.form.fix && ctx.can_edit_accounts;
+        if (fix && !(await correctIdentifier(row, result.payload.comment))) return;
         // Gleiche Bewertung für weitere Positionen mit demselben Befund: eine Anfrage für alle.
         const more = state.form.bulk || [];
         const itemId = M.primary(row).item_id;
@@ -880,7 +927,8 @@
             body: JSON.stringify(more.length ? { ...result.payload, item_ids: [itemId, ...more] } : result.payload),
         });
         if (!ok) {
-            editorError(apiErrorMessage(data, "Bewertung konnte nicht gespeichert werden."));
+            const message = apiErrorMessage(data, "Bewertung konnte nicht gespeichert werden.");
+            editorError(fix ? `Kennung in SOFA korrigiert, Bewertung nicht gespeichert: ${message}` : message);
             return;
         }
         applyChanged(data);
@@ -888,8 +936,7 @@
         state.form = null;
         render();
         const failed = (data.results || []).filter(entry => !entry.ok).length;
-        // Im Echtbetrieb ruft SOFA hier die bestehende Kennungskorrektur (SOFA-FN-EDITACC) mit dem Kommentar auf.
-        if (fix) showFlash("Gespeichert · Kennung in SOFA korrigiert (Mock)");
+        if (fix) showFlash(`Gespeichert · Kennung in SOFA korrigiert${ctx.mock ? " (Mock)" : ""}`);
         else if (more.length) showFlash(`${more.length + 1 - failed} Positionen gespeichert${failed ? ` · ${failed} nicht möglich` : ""}`, failed ? "failure" : undefined);
         else showFlash("Gespeichert");
     }
@@ -1275,6 +1322,7 @@
         // Kopf: Buttons stehen fest im Template, renderHead blendet sie nur ein und aus.
         L.bindPopover($("ctr-info-btn"), $("ctr-info-pop"));
         L.bindPopover($("ctr-done-btn"), $("ctr-done-pop"));
+        $("ctr-done-btn").addEventListener("click", verifyIntegrity);
         $("ctr-done-pop").addEventListener("click", event => {
             const copy = event.target.closest("[data-copy]");
             if (!copy) return;
@@ -1415,7 +1463,7 @@
         icons: { CHECK, ALERT, WARN, CHECK_CIRCLE, HISTORY, INFO, MAIL, PENCIL, LOCK, CLOCK, DOC, EXTERNAL },
         fetchJson, apiErrorMessage, runUrl, send, applyChanged, showFlash: (...args) => showFlash(...args),
         render, renderMeta, renderBody, rerenderPanel, openRow, closePanel, rowById,
-        canEdit, editable, verdictRun, periodText, sortTh, rowShell, iconButton, statusIcon, outcomeMark, personMeta, facts,
+        canEdit, canFlag, editable, verdictRun, periodText, sortTh, rowShell, iconButton, statusIcon, outcomeMark, personMeta, facts,
         assessmentHtml, editPanel, flagPanel, panelTr, quote,
     };
     view = window.ControlRunViews?.[ctx.control_type]?.(kit) || null;
