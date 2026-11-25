@@ -134,7 +134,7 @@ def task_reminder(run_id: int, item_id: int, payload: dict = Body(default={}), s
 
 
 @router.post("/runs/{run_id}/upload")
-async def upload(run_id: int, file: UploadFile = File(...), list_date: str = Form(""), replace: bool = Query(False),
+async def upload(run_id: int, file: UploadFile = File(...), list_date: str = Form(""), replace: bool = Form(False),
                  scenario: str = Query("akademie"), authz=Depends(require_login)):
     content = await file.read(mock.items_mock.MAX_BYTES + 1)
     return _call(mock.upload, _scenario(scenario), run_id, file.filename or "", content, list_date, replace)

@@ -581,6 +581,11 @@ Damit nichts liegen bleibt, gilt diese Liste für die Integrationssession:
    `?mock=` gegen die echte API, wo `controls_live()` gilt (Entwicklungsinstanz oder `CONTROLS_LIVE=1`,
    `app/controls_access.py`); in Prod bleibt `/iks` bis zur Freigabe beim IKS-Werkzeug. `/iks/config` folgt mit B2. Dazu das ZIP im BFF aus `/evidence` und `/upload`, mit Spalte
    „Einordnung“ statt „Maßnahme“ bei der Prozesskontrolle.
+   B3 (25.11.2026, Plan 9.0 Teil B3): `POST …/upload` als multipart (`file`, `list_date`, `replace` als Formularfeld),
+   `GET …/upload` reicht Datei und `Content-Disposition` unverändert durch. Mock angeglichen: `uploaded_by` und
+   `replaced[].by` als `{id, name}`, Listenseite mit `null`-Namen und `name` bei der Spalte `Name`, Konten ohne Kennung
+   (`account-unset:`), archivierte Kennung ohne Aufgabe, Stichtag von `REVOCATION_PENDING` gegen den Upload, Laufbeleg
+   mit `rows`, `matched`, `findings`, `list_date`, `frozen_at`.
 4. **Pfade im Zielbild:** Übersicht `/iks`, Matrix `/iks/config`, Kontrollfenster `/iks/{run_id}` (Mock schon dort;
    ohne `?mock=` führt `/iks` bis zur Ablösung weiter zum IKS-Werkzeug `/reports/iks`). **Einstieg** ist kein
    eigener Hauptmenüpunkt, sondern Admin › Kontrollsystem (Nutzer 24.11.2026, im Mock umgesetzt). **Sichtbarkeit**

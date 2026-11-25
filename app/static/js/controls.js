@@ -264,7 +264,7 @@
             ["Stand", escapeHtml(Model.formatDay(upload.list_date))],
             ["Zeilen", `${upload.rows} · ${upload.matched} zugeordnet`],
             ["Datei", `<span class="dp-ident">${escapeHtml(upload.filename)}</span>`],
-            ["Hochgeladen", `${escapeHtml(upload.uploaded_by)}, ${escapeHtml(Model.formatDateTime(upload.uploaded_at))}`],
+            ["Hochgeladen", `${escapeHtml(upload.uploaded_by?.name)}, ${escapeHtml(Model.formatDateTime(upload.uploaded_at))}`],
         ]));
     }
 

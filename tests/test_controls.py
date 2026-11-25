@@ -183,9 +183,37 @@ class ControlItemsMockTests(unittest.TestCase):
     def test_pending_revocation_required_only_after_due(self):
         pending = [i for i in self.items() if i["finding_code"] == "REVOCATION_PENDING"]
         self.assertEqual(sorted(i["decision_required"] for i in pending), [False, True])
-        list_date = mock.run_detail("admin", self.run_id, NOW)["upload"]["list_date"]
+        frozen_day = mock.run_detail("admin", self.run_id, NOW)["upload"]["uploaded_at"][:10]
         for item in pending:
-            self.assertEqual(item["decision_required"], item["payload"]["sofa"]["revocation_due"] < list_date)
+            self.assertEqual(item["decision_required"], item["payload"]["sofa"]["revocation_due"] < frozen_day,
+                             "Stichtag gegen den Upload (9.0 B3)")
+
+    def test_b3_payload_shapes(self):
+        """9.0 B3: Konten ohne Kennung, archivierte Kennung ohne Aufgabe, Listenseite mit null-Namen, Beleg."""
+        items = self.items()
+        unset = {i["finding_code"]: i for i in items if i["item_key"].startswith("account-unset:")}
+        self.assertEqual(set(unset), {"MISSING_IN_SYSTEM", "REQUESTED_IN_SOFA"})
+        self.assertEqual((unset["MISSING_IN_SYSTEM"]["decision_required"], unset["REQUESTED_IN_SOFA"]["decision_required"]),
+                         (True, False))
+        self.assertTrue(all(i["payload"]["sofa"]["identifier"] is None and i["payload"]["list"] is None for i in unset.values()))
+        archived = next(i for i in items if (i["payload"].get("sofa") or {}).get("archived"))
+        self.assertEqual(archived["finding_code"], "REVOKED_IN_SOFA")
+        self.assertEqual((archived["payload"]["sofa"]["task"], archived["payload"]["sofa"]["granted_by"]), (None, None))
+        self.assertFalse(any(key.startswith("_") for i in items if i["item_kind"] == "ACCOUNT" and i["payload"]["sofa"]
+                             for key in i["payload"]["sofa"]), "keine internen Felder")
+        scanner = next(i for i in items if (i["payload"].get("list") or {}).get("identifier") == "svc-scanner")
+        self.assertIsNone(scanner["payload"]["list"]["first_name"], "fehlender Name ist null")
+
+        detail = mock.run_detail("admin", self.run_id, NOW)
+        upload, evidence = detail["upload"], detail["evidence"]
+        self.assertEqual(set(upload["uploaded_by"]), {"id", "name"})
+        listed = [i for i in items if i["item_kind"] == "ACCOUNT" and i["payload"]["list"]]
+        self.assertEqual(upload["rows"], len(listed))
+        self.assertEqual(upload["matched"], upload["rows"] - sum(1 for i in listed if i["finding_code"] == "NOT_IN_SOFA"))
+        self.assertEqual((evidence["rows"], evidence["matched"], evidence["list_date"]),
+                         (upload["rows"], upload["matched"], upload["list_date"]))
+        self.assertEqual(evidence["findings"], detail["counts_by_finding"])
+        self.assertIn("UNCOVERED", evidence["findings"], "findings zaehlt alle Codes")
 
     def open_item(self, code):
         return next(i for i in self.items() if i["finding_code"] == code and not i["decision"])
@@ -665,6 +693,11 @@ class ControlUploadMockTests(unittest.TestCase):
         self.assertEqual([w["code"] for w in warnings], ["columns_ignored"])
         rows, errors, _ = items_mock.parse_upload("l.csv", b"Kennung,Vorname,Nachname\nb2,Ben,Ott\n")
         self.assertEqual((rows[0]["first_name"], rows[0]["last_name"], errors), ("Ben", "Ott", []))
+        rows, _, _ = items_mock.parse_upload("l.csv", "Kennung;Name\nk1;Keller Anna\n".encode())
+        self.assertEqual((rows[0]["first_name"], rows[0]["last_name"], rows[0]["name"]), (None, None, "Keller Anna"))
+        self.assertEqual(items_mock.name_match(rows[0], {"first_name": "Anna", "last_name": "Keller", "name": "Anna Keller"}),
+                         "EQUAL", "Spalte Name: Wortmengen")
+        self.assertEqual(items_mock.parse_upload("l.csv", "Kennung;Name\n\n".encode())[1], [{"line": None, "message": "Die Datei ist leer."}])
         self.assertEqual(items_mock.parse_upload("l.csv", b"Name\nx\n")[1][0]["message"], "Spalte „Kennung“ fehlt")
         self.assertEqual(items_mock.parse_upload("l.xls", b"x")[1][0]["message"], "Nur CSV oder XLSX")
         rows, errors, _ = items_mock.parse_upload("l.xlsx", _xlsx([["Kennung", "Nachname", "Vorname"], ["c3", "Ott", "Cem"]]))
@@ -697,6 +730,7 @@ class ControlUploadMockTests(unittest.TestCase):
         replaced = self.upload(sample, replace=True)
         self.assertEqual(replaced["run"]["progress"]["decided"], 0)
         self.assertEqual(replaced["run"]["upload"]["replaced"][0]["discarded"], 1)
+        self.assertEqual(set(replaced["run"]["upload"]["replaced"][0]["by"]), {"id", "name"})
         ids = {i["item_id"] for i in mock.run_items("admin", self.run_id, NOW)["items"]}
         self.assertNotIn(item["item_id"], ids, "neue IDs nach dem Ersetzen")
         head = next(h for h in mock.list_runs("admin", NOW)["items"] if h["run_id"] == self.run_id)
@@ -762,6 +796,21 @@ class ControlsMockRouterTests(unittest.TestCase):
         blocked = self.client.post(f"{base}/complete", params=params, json={})
         self.assertEqual(blocked.json()["detail"]["blockers"][0]["code"], "items_open")
         self.assertEqual(self.client.get(f"{base}/upload", params=params).content, sample.content)
+
+    def test_upload_replace_is_a_form_field(self):
+        """9.0 B3: `replace` kommt als Formularfeld, nicht als Query."""
+        head = _system_run("admin", "Verzeichnisdienst", "AWAITING_UPLOAD")
+        base = f"/api/controls-mock/runs/{head['run_id']}"
+        params = {"scenario": "admin"}
+        sample = self.client.get(f"{base}/sample", params={**params, "variant": "valid"}).content
+        post = lambda **data: self.client.post(f"{base}/upload", params=params, files={"file": ("l.csv", sample)},  # noqa: E731
+                                              data={"list_date": "2026-11-01", **data})
+        self.assertEqual(post().status_code, 200)
+        item = next(i for i in self.client.get(f"{base}/items", params=params).json()["items"] if i["decision_required"])
+        self.client.put(f"{base}/items/{item['item_id']}/decision", params=params,
+                        json={"decision": "DEVIATION", "comment": "x", "remedy_status": "INITIATED", "remedy_action": "OTHER"})
+        self.assertEqual(post().json()["detail"]["code"], "decisions_exist")
+        self.assertEqual(post(replace="true").status_code, 200)
 
     def test_process_window_routes(self):
         head = _system_run("fuehrung", "Entzüge", "OPEN")
@@ -1090,6 +1139,66 @@ class ControlsLiveTests(unittest.TestCase):
         self.assertEqual((failed.status_code, failed.json()["detail"]["code"]), (422, "config_incomplete"))
         self.assertEqual(calls[0], ("GET", "/runs", 9606, {"from": "2026-01-01"}, None), "nur from/to, Akteur aus der Sitzung")
         self.assertEqual(calls[1][4], {"control_type": "ROLE", "subject_id": 3})
+
+    def test_bff_forwards_the_upload_as_multipart(self):
+        self.sign_in(reviewer=True)
+        calls = []
+
+        async def upload(run_id, user_id, **kwargs):
+            calls.append((run_id, user_id, kwargs))
+            if kwargs["replace"]:
+                return {"rows": 1, "matched": 1, "findings": {}, "warnings": [], "run": {"run_id": run_id}}
+            response = httpx.Response(409, json={"detail": {"code": "decisions_exist", "message": "x", "count": 2}},
+                                      request=httpx.Request("POST", "http://api/sofa/controls/runs/7/upload"))
+            raise httpx.HTTPStatusError("409", request=response.request, response=response)
+
+        with patch("app.routes.controls.api_client.controls_upload", upload):
+            refused = self.client.post("/api/controls/runs/7/upload", files={"file": ("Liste ä.csv", b"Kennung\nk1\n", "text/csv")},
+                                       data={"list_date": "2026-11-20"})
+            done = self.client.post("/api/controls/runs/7/upload", files={"file": ("l.csv", b"Kennung\nk1\n", "text/csv")},
+                                    data={"list_date": "2026-11-20", "replace": "true"})
+        self.assertEqual((refused.status_code, refused.json()["detail"]["count"]), (409, 2), "Fehler unveraendert")
+        self.assertEqual((done.status_code, done.json()["run"]), (200, {"run_id": 7}))
+        self.assertEqual(calls[0][:2], (7, 9606))
+        self.assertEqual(calls[0][2], {"filename": "Liste ä.csv", "content": b"Kennung\nk1\n", "content_type": "text/csv",
+                                       "list_date": "2026-11-20", "replace": False})
+        self.assertTrue(calls[1][2]["replace"])
+
+    def test_bff_passes_the_original_list_through(self):
+        self.sign_in("SOFA-PAGE-CTRL")
+        disposition = "attachment; filename=\"Liste_.csv\"; filename*=UTF-8''Liste%20%C3%A4.csv"
+
+        async def download(path, user_id):
+            if path == "/runs/8/upload":
+                response = httpx.Response(404, json={"detail": {"code": "upload_not_found", "message": "x"}},
+                                          request=httpx.Request("GET", "http://api/sofa/controls" + path))
+                raise httpx.HTTPStatusError("404", request=response.request, response=response)
+            return httpx.Response(200, content=b"Kennung\nk1\n", headers={"content-type": "text/csv; charset=utf-8",
+                                                                          "content-disposition": disposition})
+
+        with patch("app.routes.controls.api_client.controls_download", download):
+            got = self.client.get("/api/controls/runs/7/upload")
+            missing = self.client.get("/api/controls/runs/8/upload")
+        self.assertEqual((got.status_code, got.content, got.headers["content-disposition"]), (200, b"Kennung\nk1\n", disposition))
+        self.assertTrue(got.headers["content-type"].startswith("text/csv"))
+        self.assertEqual((missing.status_code, missing.json()["detail"]["code"]), (404, "upload_not_found"))
+
+    def test_api_client_sends_replace_as_form_field(self):
+        from app.api_client import api_client
+        seen = {}
+
+        async def request(method, base_url, path, **kwargs):
+            seen.update(method=method, path=path, **kwargs)
+            return {}
+
+        with patch.object(api_client, "_request_json", request):
+            import asyncio
+            asyncio.run(api_client.controls_upload(7, 9606, filename="l.csv", content=b"x", content_type="text/csv",
+                                                   list_date="2026-11-20", replace=True))
+        self.assertEqual((seen["method"], seen["path"]), ("POST", "/controls/runs/7/upload"))
+        self.assertEqual(seen["data"], {"list_date": "2026-11-20", "replace": "true"})
+        self.assertEqual(seen["files"], {"file": ("l.csv", b"x", "text/csv")})
+        self.assertEqual(seen["headers"], {"X-User-Id": "9606"})
 
 
 if __name__ == "__main__":

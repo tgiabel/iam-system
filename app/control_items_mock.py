@@ -166,9 +166,9 @@ def build_case(system_id: int, named: dict[int, str], anchor: date) -> dict:
     # Ausgetretene Person mit archivierter Kennung, die im System noch steht.
     ex = spare.pop()
     people[ex].update(is_active=False, exit_date=(anchor - timedelta(days=48)).isoformat())
+    # Archivierte Kennung (9.0 B3): `revoked_at` ist die Archivierung, ohne Aufgabe und Vergabe.
     ex_account = account(ex, "REVOKED", archived=True, revoked_at=(anchor - timedelta(days=47)).isoformat(),
-                         task=task(64000 + ex % 1000, "Offboarding", "COMPLETED", "IT", anchor - timedelta(days=47),
-                                   done_by=it_worker))
+                         task=None, granted_by=None)
     ex_account["person"] = _person_ref(people[ex])
     accounts.append(ex_account)
 
@@ -226,6 +226,15 @@ def build_case(system_id: int, named: dict[int, str], anchor: date) -> dict:
         uncovered.append({"person": _person_ref(people[ex]), "resource": _resource(resource),
                           "reason": "inactive_person", "since": (anchor - timedelta(days=400)).isoformat(),
                           "valid_until": None})
+    if full:
+        # Zuweisungen ohne Kennung (9.0 B3): ACTIVE -> MISSING_IN_SYSTEM, REQUESTED -> REQUESTED_IN_SOFA.
+        for status in ("ACTIVE", "REQUESTED"):
+            pid = spare.pop()
+            acc = account(pid, status, identifier=None, _assignment_id=80000 + pid)
+            if status == "REQUESTED":
+                acc.update(since=(anchor + timedelta(days=2)).isoformat(), granted_by=None,
+                           task=task(65000 + pid % 1000, "Ressource vergeben", "OPEN", "IT", anchor + timedelta(days=9)))
+            accounts.append(acc)
     return {"accounts": accounts, "rows": rows, "uncovered": uncovered, "people": people}
 
 
@@ -238,20 +247,35 @@ def _resource(entry: tuple) -> dict:
 def name_match(row: dict, person: dict) -> str | None:
     """EQUAL, DIFFERENT oder None (Liste ohne Namen). Schreibweisen mit Umlauten gelten als gleich."""
     last, first = fold(row.get("last_name")), fold(row.get("first_name"))
-    if not last and not first:
+    if last or first:
+        same = last == fold(person["last_name"]) and first == fold(person["first_name"])
+    elif row.get("name"):  # nur kombinierte Spalte "Name": Wortmengen vergleichen
+        same = set(fold(row["name"]).split()) == set(fold(person["name"]).split())
+    else:
         return None
-    if not last:  # nur kombinierte Spalte "Name": Wortmengen vergleichen
-        return "EQUAL" if set(first.split()) == set(fold(person["name"]).split()) else "DIFFERENT"
-    same = last == fold(person["last_name"]) and first == fold(person["first_name"])
     return "EQUAL" if same else "DIFFERENT"
 
 
-def compare(rows: list[dict], case: dict, list_date: date) -> list[dict]:
-    """Positionen nach 6.3: je normalisierter Kennung ein ACCOUNT, dazu UNCOVERED (E8).
+def _list_block(row: dict) -> dict:
+    """Listenseite nach 9.0 B3: fehlende Namen sind null, die Spalte `Name` steht zusaetzlich als `name`."""
+    block = {"line": row["line"], "identifier": row["identifier"], "last_name": row.get("last_name") or None,
+             "first_name": row.get("first_name") or None}
+    if row.get("name"):
+        block["name"] = row["name"]
+    return block
 
+
+def _sofa_side(acc: dict) -> dict:
+    return {key: value for key, value in acc.items() if not key.startswith("_")}
+
+
+def compare(rows: list[dict], case: dict, frozen_day: date) -> list[dict]:
+    """Positionen nach 6.3 und 9.0 B3: je normalisierter Kennung ein ACCOUNT, dazu UNCOVERED (E8).
+
+    `frozen_day` ist der Tag des Uploads (Einfrieren); danach richtet sich die Pflicht bei REVOCATION_PENDING.
     Interne Felder mit Unterstrich (`_subject`) gehen nicht in die API-Antwort.
     """
-    index = {norm_identifier(acc["identifier"]): acc for acc in case["accounts"]}
+    index = {norm_identifier(acc["identifier"]): acc for acc in case["accounts"] if acc["identifier"]}
     with_account = {acc["person"]["id"] for acc in case["accounts"] if acc["status"] != "REVOKED"}
     by_name = {}
     for person in case["people"].values():
@@ -261,12 +285,11 @@ def compare(rows: list[dict], case: dict, list_date: date) -> list[dict]:
         key = norm_identifier(row["identifier"])
         seen.add(key)
         acc = index.get(key)
-        listed = {"line": row["line"], "identifier": row["identifier"], "last_name": row.get("last_name") or "",
-                  "first_name": row.get("first_name") or ""}
-        payload = {"list": listed, "sofa": acc, "name_match": None, "name_candidates": []}
+        payload = {"list": _list_block(row), "sofa": _sofa_side(acc) if acc else None, "name_match": None,
+                   "name_candidates": []}
         if acc is None:
             code, required = "NOT_IN_SOFA", True
-            full = fold(" ".join(filter(None, (row.get("first_name"), row.get("last_name")))))
+            full = fold(" ".join(filter(None, (row.get("first_name"), row.get("last_name")))) or row.get("name"))
             payload["name_candidates"] = [
                 {key2: p[key2] for key2 in ("id", "name", "pnr", "is_active")}
                 for p in by_name.get(full, []) if p["id"] not in with_account
@@ -281,7 +304,7 @@ def compare(rows: list[dict], case: dict, list_date: date) -> list[dict]:
                 code, required = "REVOKED_IN_SOFA", True
             else:
                 code = "REVOCATION_PENDING"
-                required = bool(acc["revocation_due"]) and date.fromisoformat(acc["revocation_due"]) < list_date
+                required = bool(acc["revocation_due"]) and date.fromisoformat(acc["revocation_due"]) < frozen_day
         items.append({"item_key": f"account:{key}", "item_kind": "ACCOUNT", "finding_code": code,
                       "decision_required": required, "payload": payload,
                       "_subject": acc["person"]["id"] if acc else None})
@@ -290,9 +313,10 @@ def compare(rows: list[dict], case: dict, list_date: date) -> list[dict]:
         if key in seen or acc["status"] in ("REVOKED", "REVOCATION_REQUESTED"):
             continue
         code, required = ("MISSING_IN_SYSTEM", True) if acc["status"] == "ACTIVE" else ("REQUESTED_IN_SOFA", False)
-        items.append({"item_key": f"account:{key}", "item_kind": "ACCOUNT", "finding_code": code,
+        item_key = f"account:{key}" if acc["identifier"] else f"account-unset:{acc['_assignment_id']}"
+        items.append({"item_key": item_key, "item_kind": "ACCOUNT", "finding_code": code,
                       "decision_required": required,
-                      "payload": {"list": None, "sofa": acc, "name_match": None, "name_candidates": []},
+                      "payload": {"list": None, "sofa": _sofa_side(acc), "name_match": None, "name_candidates": []},
                       "_subject": acc["person"]["id"]})
     for entry in case["uncovered"]:
         items.append({"item_key": f"uncovered:{entry['person']['id']}:{entry['resource']['id']}",
@@ -353,10 +377,13 @@ def parse_upload(filename: str, content: bytes) -> tuple[list[dict], list[dict],
             errors.append({"line": line, "message": f"Kennung doppelt: {ident} (auch Zeile {first_line[key]})"})
             continue
         first_line[key] = line
-        last, first = values.get("last_name", ""), values.get("first_name", "")
-        if not last and not first and values.get("name"):
-            first = values["name"]  # kombinierter Name: Vergleich ueber Wortmengen
-        rows.append({"line": line, "identifier": ident, "last_name": last, "first_name": first})
+        row = {"line": line, "identifier": ident, "last_name": values.get("last_name") or None,
+               "first_name": values.get("first_name") or None}
+        if values.get("name"):
+            row["name"] = values["name"]  # kombinierter Name: Vergleich ueber Wortmengen
+        rows.append(row)
+    if not rows and not errors:
+        errors.append({"line": None, "message": "Die Datei ist leer."})
     return rows, errors, warnings
 
 

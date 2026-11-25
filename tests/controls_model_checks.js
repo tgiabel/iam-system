@@ -185,6 +185,18 @@ assert.equal(candidates[0].suggested, true);
 assert.equal(candidates[1].suggested, false);
 assert.deepEqual(R.matchCandidates(rows[5], rows), [], "nur bei nur-Liste/nur-SOFA");
 
+// Liste mit kombinierter Spalte `Name` (9.0 B3): Vor- und Nachname null, Vergleich über Wortmengen; Konto ohne Kennung.
+const byName = R.buildRows([
+    account(11, "NOT_IN_SOFA", { line: 2, identifier: "gu1", first_name: null, last_name: null, name: "Ulrich Greta" }, null),
+    account(12, "MISSING_IN_SYSTEM", null, sofa("greta.ulrich", "Greta", "Ulrich")),
+    account(13, "MISSING_IN_SYSTEM", null, sofa(null, "Frieda", "Dietz")),
+]);
+assert.equal(R.listName(byName[0].list), "Ulrich Greta");
+assert.equal(R.listName(listed(2, "x", "Anna", "Keller")), "Anna Keller");
+const named = R.matchCandidates(byName[0], byName);
+assert.deepEqual(named.map(entry => [entry.row.id, entry.suggested]), [[12, true], [13, false]]);
+assert.deepEqual(R.sortRows(byName, { key: "sofa_id", dir: "asc" }).map(row => row.id), [12, 13, 11], "ohne Kennung zuletzt");
+
 // Bewertung: Optionen aus dem Katalog des Servers (3.2); „Kein Missstand“ nur, wo der Katalog es erlaubt.
 const cat = (codes, confirm = false) => ({ actions: [...codes.map(code => (typeof code === "string" ? { code, status: null } : code)),
     { code: "OTHER", status: null }], confirm });

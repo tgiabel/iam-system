@@ -110,7 +110,7 @@
             const replaced = upload.replaced?.length ? ` · ersetzt ${upload.replaced.length}×` : "";
             rows.push(["Liste", `Stand ${esc(day(upload.list_date))} · ${upload.rows} Zeilen`]);
             rows.push(["Datei", `<span class="ui-table-mono">${esc(upload.filename)}</span>`]);
-            rows.push(["Hochgeladen", `${esc(upload.uploaded_by)}, ${esc(C.formatDateTime(upload.uploaded_at))}${replaced}`]);
+            rows.push(["Hochgeladen", `${esc(upload.uploaded_by?.name)}, ${esc(C.formatDateTime(upload.uploaded_at))}${replaced}`]);
             rows.push(["SOFA", `${evidence.sofa_accounts ?? "–"} Konten · <span class="ui-table-mono">${esc(evidence.account_resource?.technical_identifier || "")}</span>`]);
         }
         rows.push(["Lieferant", esc(evidence.list_source || "")]);
@@ -342,6 +342,9 @@
             + (open ? panelRows(row) : "") + printNote(row, span);
     }
 
+    // Zuweisung ohne Kennung in SOFA (9.0 B3, `account-unset:`).
+    const NO_IDENT = '<span class="ui-table-muted">–</span>';
+
     function accountRow(row) {
         const diff = M.isHint(row) ? M.nameDiff(M.listName(row.list), row.sofa?.person?.name) : null;
         const listed = row.list
@@ -349,7 +352,7 @@
                 + `<td>${diff ? words(diff.left) : esc(M.listName(row.list)) || '<span class="ui-table-muted">–</span>'}</td>`
             : gap(row, "list");
         const sofa = row.sofa
-            ? `<td class="ui-table-mono ctr-ident">${esc(row.sofa.identifier)}</td><td>${personCell(row, row.sofa.person, diff?.right)}</td><td>${accessCell(row.sofa)}</td>`
+            ? `<td class="ui-table-mono ctr-ident">${row.sofa.identifier ? esc(row.sofa.identifier) : NO_IDENT}</td><td>${personCell(row, row.sofa.person, diff?.right)}</td><td>${accessCell(row.sofa)}</td>`
             : gap(row, "sofa");
         return rowShell(row, listed + gutter(row) + sofa, 9);
     }
@@ -566,7 +569,7 @@
             ["Datei", `<span class="ui-table-mono">${esc(upload.filename)}</span>`],
             ["Zeile", row.list ? `<strong>${row.list.line}</strong>` : `<span class="ctr-origin-empty">nicht enthalten</span>`],
             ["Stand", esc(day(upload.list_date))],
-            ["Hochgeladen", upload.uploaded_at ? `${esc(C.formatDateTime(upload.uploaded_at))} von ${esc(upload.uploaded_by)}` : ""],
+            ["Hochgeladen", upload.uploaded_at ? `${esc(C.formatDateTime(upload.uploaded_at))} von ${esc(upload.uploaded_by?.name)}` : ""],
             ["Geliefert von", esc(state.run.evidence?.list_source || "")],
         ]);
     }
@@ -651,10 +654,10 @@
     }
 
     function partnerLabel(row) {
-        if (row.matched) return `${row.sofa?.identifier} · ${row.sofa?.person?.name || ""}`;
+        if (row.matched) return `${row.sofa?.identifier || "–"} · ${row.sofa?.person?.name || ""}`;
         const other = rowOfItem(state.form.matchId);
         if (!other) return "";
-        return other.list ? `${other.list.identifier} · ${M.listName(other.list)}` : `${other.sofa?.identifier} · ${other.sofa?.person?.name || ""}`;
+        return other.list ? `${other.list.identifier} · ${M.listName(other.list)}` : `${other.sofa?.identifier || "–"} · ${other.sofa?.person?.name || ""}`;
     }
 
     function matchPart(row) {
@@ -662,7 +665,7 @@
         if (!form.matchId) {
             const buttons = M.matchCandidates(row, state.rows).slice(0, 6).map(entry => {
                 const other = entry.row;
-                const ident = other.list?.identifier || other.sofa?.identifier;
+                const ident = other.list?.identifier || other.sofa?.identifier || "–";
                 const name = other.list ? M.listName(other.list) : other.sofa?.person?.name;
                 return `<button type="button" class="ctr-cand" data-match="${M.primary(other).item_id}">`
                     + `<span class="ui-table-mono">${esc(ident)}</span><span>${esc(name)}</span>${entry.suggested ? chip("Vorschlag", "primary") : ""}</button>`;
@@ -1130,21 +1133,26 @@
             errors.innerHTML = `<p class="ctr-warn">Datei und Stand der Liste wählen</p>`;
             return;
         }
+        const replace = mode === "replace" && (decisionsCount() > 0 || state.replaceConfirmed);
         const body = new FormData();
         body.append("file", file);
         body.append("list_date", listDate);
-        const replace = mode === "replace" && (decisionsCount() > 0 || state.replaceConfirmed);
+        body.append("replace", replace ? "true" : "false");
         const button = form.querySelector("[type=submit]");
         button.disabled = true;
-        const { ok, data } = await send(runUrl("/upload", replace ? { replace: "true" } : {}), { method: "POST", body });
+        const { ok, data } = await send(runUrl("/upload"), { method: "POST", body });
         button.disabled = false;
         if (!ok) {
             const detail = data?.detail || {};
             if (detail.code === "upload_invalid") {
-                const count = detail.error_count || detail.errors?.length || 0;
-                errors.innerHTML = `<p class="ctr-warn">${esc(detail.message)}${count ? ` (${count})` : ""}</p>`
-                    + `<ul class="ctr-error-list">${(detail.errors || []).map(entry =>
-                        `<li>${entry.line ? `Zeile ${entry.line}: ` : ""}${esc(entry.message)}</li>`).join("")}</ul>`;
+                // `message` der SD-API ist der erste Fehler; die Überschrift formuliert SOFA selbst (9.0 B3).
+                const list = detail.errors || [];
+                const count = detail.error_count || list.length;
+                errors.innerHTML = list.some(entry => entry.line)
+                    ? `<p class="ctr-warn">Die Liste enthält Fehler (${count})</p>`
+                        + `<ul class="ctr-error-list">${list.map(entry =>
+                            `<li>${entry.line ? `Zeile ${entry.line}: ` : ""}${esc(entry.message)}</li>`).join("")}</ul>`
+                    : `<p class="ctr-warn">${esc(list[0]?.message || detail.message)}</p>`;
             } else if (detail.code === "decisions_exist") {
                 state.replaceConfirmed = true;
                 errors.innerHTML = `<p class="ctr-warn">${detail.count} Bewertungen werden verworfen</p>`;

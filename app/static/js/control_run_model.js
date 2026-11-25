@@ -84,8 +84,9 @@
         return fold(value).split(/[\s,.\-_]+/).filter(Boolean);
     }
 
+    // Name der Listenzeile: Vor- und Nachname, sonst die kombinierte Spalte `Name` (9.0 B3).
     function listName(list) {
-        return [list?.first_name, list?.last_name].filter(Boolean).join(" ");
+        return [list?.first_name, list?.last_name].filter(Boolean).join(" ") || list?.name || "";
     }
 
     // Wort-Diff zweier Namen: je Seite die Wörter, abweichende markiert (Umlaut-Schreibweisen gelten als gleich).
@@ -231,19 +232,27 @@
 
     // ---------- Zuordnen ----------
 
+    function sameWords(left, right) {
+        const a = tokens(left).sort().join(" ");
+        return Boolean(a) && a === tokens(right).sort().join(" ");
+    }
+
     function similarity(a, b) {
-        const first = fold(a.first_name) && fold(a.first_name) === fold(b.first_name) ? 0.4 : 0;
-        const last = fold(a.last_name) && fold(a.last_name) === fold(b.last_name) ? 0.4 : 0;
+        // Liste mit kombinierter Spalte `Name`: Wortmengen statt Vor- und Nachname einzeln.
+        const split = side => Boolean(side.first_name || side.last_name);
+        const names = !split(a) || !split(b) ?(sameWords(listName(a), listName(b)) ? 0.8 : 0)
+            : (fold(a.first_name) && fold(a.first_name) === fold(b.first_name) ? 0.4 : 0)
+                + (fold(a.last_name) && fold(a.last_name) === fold(b.last_name) ? 0.4 : 0);
         const left = fold(a.identifier);
         const right = fold(b.identifier);
         let prefix = 0;
         while (prefix < Math.min(left.length, right.length) && left[prefix] === right[prefix]) prefix += 1;
         const ident = left && right ? prefix / Math.max(left.length, right.length) : 0;
-        return Math.min(1, first + last + 0.2 * ident);
+        return Math.min(1, names + 0.2 * ident);
     }
 
     function sideOf(row) {
-        return row.list ? { identifier: row.list.identifier, first_name: row.list.first_name, last_name: row.list.last_name }
+        return row.list ? { identifier: row.list.identifier, first_name: row.list.first_name, last_name: row.list.last_name, name: row.list.name }
             : { identifier: row.sofa?.identifier, first_name: row.sofa?.person?.first_name, last_name: row.sofa?.person?.last_name };
     }
 

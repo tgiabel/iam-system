@@ -30,6 +30,8 @@ IKS_REPORT_TIMEOUT_SECONDS = 120
 # Gleiche Ausnahme fuer die LogonLog-Zeitraumauswertung und den Zeitraumexport:
 # Die Erkennung laeuft serverseitig ungefiltert ueber bis zu mehrere Monate Logs.
 LOGON_LOG_RANGE_TIMEOUT_SECONDS = 120
+# Upload der Benutzerliste (bis 5 MB, 20 000 Zeilen): Parsen und Einfrieren laufen in der SD-API in einem Aufruf.
+CONTROLS_UPLOAD_TIMEOUT_SECONDS = 60
 
 
 class APIClient:
@@ -253,6 +255,21 @@ class APIClient:
     async def controls_request(self, method: str, path: str, user_id: int, *, params=None, payload: dict | None = None) -> Any:
         return await self._request_json(method, SOFA_BASE_URL, f"/controls{path}", params=params, payload=payload,
                                         headers={"X-User-Id": str(user_id)})
+
+    async def controls_upload(self, run_id: int, user_id: int, *, filename: str, content: bytes, content_type: str,
+                              list_date: str, replace: bool) -> Any:
+        """Benutzerliste der Systemkontrolle als multipart weiterreichen (SD-API-Plan 9.0 B3)."""
+        return await self._request_json(
+            "POST", SOFA_BASE_URL, f"/controls/runs/{run_id}/upload",
+            data={"list_date": list_date, "replace": "true" if replace else "false"},
+            files={"file": (filename, content, content_type)},
+            headers={"X-User-Id": str(user_id)}, timeout=CONTROLS_UPLOAD_TIMEOUT_SECONDS,
+        )
+
+    async def controls_download(self, path: str, user_id: int) -> httpx.Response:
+        """Datei aus dem Kontrollsystem unveraendert holen (Original der Liste)."""
+        return await self._request("GET", SOFA_BASE_URL, f"/controls{path}", headers={"X-User-Id": str(user_id)},
+                                   timeout=CONTROLS_UPLOAD_TIMEOUT_SECONDS)
 
     async def get_sofa_me(self, user_id: int) -> dict:
         return await self._get(SOFA_BASE_URL, "/me", headers={"X-User-Id": str(user_id)})

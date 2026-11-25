@@ -404,11 +404,15 @@ def _refresh_system(run: dict) -> None:
 
 def _upload_info(run: dict, filename: str, content: bytes, list_day: date, at: datetime, by: int,
                  replaced: list[dict]) -> dict:
-    """Wunsch: Form von `upload` nach Backend-Request 4, ergaenzt um sha256 und die Ersetzungen."""
+    """`upload` im Laufdetail nach 9.0 B3; `matched` = Listenzeilen mit Konto-Seite in SOFA (rows minus NOT_IN_SOFA)."""
     listed = [item for item in run["items"] if item["item_kind"] == "ACCOUNT" and item["payload"]["list"]]
     return {"filename": filename, "list_date": list_day.isoformat(), "rows": len(listed),
             "matched": sum(1 for item in listed if item["payload"]["sofa"]), "uploaded_at": _stamp(at),
-            "uploaded_by": PERSONS[by], "sha256": hashlib.sha256(content).hexdigest(), "replaced": replaced}
+            "uploaded_by": _person_ref(by), "sha256": hashlib.sha256(content).hexdigest(), "replaced": replaced}
+
+
+def _person_ref(user_id: int) -> dict:
+    return {"id": user_id, "name": PERSONS[user_id]}
 
 
 def _seal(run: dict) -> str:
@@ -435,9 +439,9 @@ def _build_system_run(run_id: int, subject: dict, created: datetime, period_from
     list_day = (created + timedelta(days=rng.randint(1, 4))).date()
     if state != "upload" and holders and list_day <= now.date():
         case = _case(system_id, created.date())
-        _set_positions(run, items_mock.compare(case["rows"], case, list_day))
-        content = items_mock.sample_csv(case, "valid")
         uploaded = min(now, datetime.combine(list_day, time(10, 20), BERLIN))
+        _set_positions(run, items_mock.compare(case["rows"], case, uploaded.date()))
+        content = items_mock.sample_csv(case, "valid")
         run["upload"] = _upload_info(run, f"{_slug(subject)}_{list_day.isoformat()}.csv", content, list_day, uploaded,
                                      holders[0], [])
         run["upload_content"] = content
@@ -802,13 +806,19 @@ def _catalog(run: dict) -> dict:
 
 
 def _system_evidence(run: dict) -> dict:
-    """Laufbeleg der Systemkontrolle (6.3), soweit das Kontrollfenster ihn braucht (Wunsch: Form festlegen)."""
+    """Laufbeleg der Systemkontrolle nach 9.0 B3. Vor dem Upload nur Ressource und Quelle."""
     system_id = run["subject"]["id"]
     acc = next(entry[2] for entry in SYSTEMS if entry[0] == system_id)
-    sofa = {item["item_key"] for item in run["items"] if item["item_kind"] == "ACCOUNT" and item["payload"]["sofa"]
-            and item["payload"]["sofa"]["status"] != "REVOKED"}
-    return {"account_resource": {"id": 5000 + system_id, "technical_identifier": acc},
-            "list_source": LIST_SOURCES.get(system_id), "sofa_accounts": len(sofa) if run["upload"] else None}
+    evidence = {"account_resource": {"id": 5000 + system_id, "technical_identifier": acc},
+                "list_source": LIST_SOURCES.get(system_id), "sofa_accounts": None}
+    upload = run["upload"]
+    if upload:
+        sofa = {item["item_key"] for item in run["items"] if item["item_kind"] == "ACCOUNT" and item["payload"]["sofa"]
+                and item["payload"]["sofa"]["status"] != "REVOKED"}
+        evidence.update(sofa_accounts=len(sofa), rows=upload["rows"], matched=upload["matched"],
+                        findings=dict(sorted(run["finding_counts"].items())), list_date=upload["list_date"],
+                        frozen_at=upload["uploaded_at"])
+    return evidence
 
 
 def _process_evidence(run: dict) -> dict:
@@ -1122,10 +1132,10 @@ def upload(scenario: str, run_id: int, filename: str, content: bytes, list_date:
         raise MockError(409, "decisions_exist", "Es gibt schon Bewertungen.", count=decided)
     replaced = list((run["upload"] or {}).get("replaced", []))
     if run["upload"]:
-        replaced.append({"at": _stamp(now), "by": PERSONS[persona["user_id"]], "filename": run["upload"]["filename"],
+        replaced.append({"at": _stamp(now), "by": _person_ref(persona["user_id"]), "filename": run["upload"]["filename"],
                          "discarded": decided})
     case = _case(run["subject"]["id"], run["created_at"].date())
-    _set_positions(run, items_mock.compare(rows, case, list_day))
+    _set_positions(run, items_mock.compare(rows, case, now.date()))
     run["upload"] = _upload_info(run, filename, content, list_day, now, persona["user_id"], replaced)
     run["upload_content"] = content
     _refresh_system(run)
