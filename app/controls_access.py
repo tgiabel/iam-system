@@ -28,9 +28,7 @@ def controls_nav(authz: AuthorizationContext | None) -> dict | None:
 
 
 def page_context(authz: AuthorizationContext) -> dict:
-    # has_config: die Matrix (/iks/config) kommt mit SD-API B2; bis dahin kein Knopf „Konfiguration“.
-    return {"mock": None, "can_view_all": authz.has_permission(PAGE), "can_admin": authz.has_permission(ADMIN),
-            "has_config": False}
+    return {"mock": None, "can_view_all": authz.has_permission(PAGE), "can_admin": authz.has_permission(ADMIN)}
 
 
 def run_page_context(authz: AuthorizationContext) -> dict:

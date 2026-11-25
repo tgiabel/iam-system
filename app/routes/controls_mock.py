@@ -54,8 +54,9 @@ def config_update(payload: dict = Body(...), scenario: str = Query("admin"), aut
 
 
 @router.get("/config/logs")
-def config_logs(scenario: str = Query("admin"), authz=Depends(require_login)):
-    return _call(config_mock.get_logs, _scenario(scenario))
+def config_logs(scenario: str = Query("admin"), offset: int = Query(0), limit: int = Query(50),
+                authz=Depends(require_login)):
+    return _call(config_mock.get_logs, _scenario(scenario), offset, limit)
 
 
 @router.get("/runs")

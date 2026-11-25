@@ -851,7 +851,7 @@ class ControlConfigMockTests(unittest.TestCase):
             ]})
         self.assertEqual(invalid.exception.code, "config_invalid")
         self.assertEqual([error["code"] for error in invalid.exception.extra["errors"]],
-                         ["control_role_self", "subject_not_found"])
+                         ["self_reference", "subject_not_found"])
         self.assertEqual(self.row(config_mock.get_config("admin"), "role:14")["control_interval"], "QUARTERLY")
         data = config_mock.put_config("admin", {"entries": [
             {"subject_key": "role:33", "control_role_id": 3, "control_interval": "SEMIANNUAL"},
@@ -865,10 +865,10 @@ class ControlConfigMockTests(unittest.TestCase):
         self.assertEqual(data["settings"]["completion_days"], 21)
         logs = config_mock.get_logs("admin")["items"]
         self.assertEqual(len(logs), 6)
-        self.assertEqual((logs[0]["subject"], logs[0]["field"], logs[0]["new_value"]), ("Einstellungen", "completion_days", 21))
+        self.assertEqual((logs[0]["subject"], logs[0]["field"], logs[0]["new_value"]), ("Einstellungen", "completion_days", "21"))
+        self.assertEqual((logs[0]["old_label"], logs[0]["new_label"]), (None, None), "Labels nur bei control_role_id")
         council_role = next(log for log in logs if log["subject_key"] == "role:33" and log["field"] == "control_role_id")
         self.assertEqual((council_role["old_label"], council_role["new_label"]), (None, "Führungskraft"), "M4")
-        self.assertNotIn("new_label", logs[0])
 
     def test_matrix_fields_after_review(self):
         """Praezisierungen M1, M3, M6 aus SD-API-Plan 0.5."""
@@ -890,6 +890,24 @@ class ControlConfigMockTests(unittest.TestCase):
         self.assertEqual(self.row(data, "process")["next_run"], later)
         data = config_mock.put_config("admin", {"entries": [{"subject_key": "settings", "active_from": None}]})
         self.assertEqual({row["next_run"] for row in data["roles"] + data["systems"] + [data["process"]]}, {None})
+
+    def test_b2_contract_details(self):
+        """SD-API 9.0 B2: next_run auch ohne Inhaber, null setzt zurueck, Dubletten, Codes, Protokoll-limit."""
+        data = config_mock.get_config("admin")
+        council = self.row(data, "role:1")  # Pruefer Betriebsrat ohne Inhaber
+        self.assertEqual(council["gaps"], ["control_role_without_holders"])
+        self.assertTrue(council["next_run"], "der Lauf entsteht trotzdem")
+        self.assertEqual([r["name"] for r in data["roles"]], sorted(r["name"] for r in data["roles"]))
+        with self.assertRaises(mock.MockError) as invalid:
+            config_mock.put_config("admin", {"entries": [{"subject_key": "role:14", "control_interval": "WEEKLY"},
+                                                         {"subject_key": "role:14", "control_role_id": 3}]})
+        self.assertEqual([e["code"] for e in invalid.exception.extra["errors"]], ["value_invalid", "duplicate_subject"])
+        with self.assertRaises(mock.MockError) as empty:
+            config_mock.put_config("admin", {"entries": []})
+        self.assertEqual((empty.exception.code, empty.exception.extra["errors"][0]["code"]), ("config_invalid", "entries_invalid"))
+        reset = config_mock.put_config("admin", {"entries": [{"subject_key": "role:14", "control_interval": None}]})
+        self.assertEqual(self.row(reset, "role:14")["gaps"], ["no_interval"])
+        self.assertEqual(config_mock.get_logs("admin", limit=1)["total"], 1)
 
     def test_process_interval_not_allowed(self):
         """M5: Turnus der Prozesskontrolle ist fest, PUT mit control_interval wird abgelehnt."""
@@ -993,7 +1011,7 @@ class ControlsLiveTests(unittest.TestCase):
         self.sign_in(reviewer=True)
         html = self.client.get("/iks").text
         self.assertEqual(self.page_data(html, "controls-page-data"),
-                         {"mock": None, "can_view_all": False, "can_admin": False, "has_config": False})
+                         {"mock": None, "can_view_all": False, "can_admin": False})
         admin = html.split('id="admin-subnav"', 1)[1].split("</div>", 1)[0]
         self.assertIn('href="/iks" role="menuitem" class="subnav-item" data-nav-target="iks"', admin)
         self.sign_in("SOFA-PAGE-CTRL", "SOFA-FN-CTRL-ADMIN")
@@ -1016,9 +1034,28 @@ class ControlsLiveTests(unittest.TestCase):
             data = self.client.get("/api/session/authz").json()
         self.assertEqual((data["authz"]["task_count"], data["authz"]["control_count"], data["refreshed"]), (3, 2, True))
 
-    def test_matrix_waits_for_b2(self):
-        self.sign_in("SOFA-PAGE-CTRL")
+    def test_matrix_only_with_overview_right(self):
+        self.sign_in(reviewer=True)
         self.assertEqual(self.client.get("/iks/config", follow_redirects=False).headers["location"], "/iks")
+        self.sign_in("SOFA-PAGE-CTRL")
+        page = self.page_data(self.client.get("/iks/config").text, "control-config-data")
+        self.assertEqual((page["mock"], page["can_view_all"], page["can_admin"]), (None, True, False))
+
+    def test_bff_forwards_the_matrix_routes(self):
+        self.sign_in("SOFA-PAGE-CTRL", "SOFA-FN-CTRL-ADMIN")
+        calls = []
+
+        async def request(method, path, user_id, *, params=None, payload=None):
+            calls.append((method, path, params, payload))
+            return {"items": [], "total": 0} if path.endswith("logs") else {"roles": []}
+
+        with patch("app.routes.controls.api_client.controls_request", request):
+            self.client.get("/api/controls/config")
+            self.client.put("/api/controls/config", json={"entries": [{"subject_key": "process", "control_role_id": 3}]})
+            self.client.get("/api/controls/config/logs", params={"limit": "200", "evil": "1"})
+        self.assertEqual(calls, [("GET", "/config", None, None),
+                                 ("PUT", "/config", None, {"entries": [{"subject_key": "process", "control_role_id": 3}]}),
+                                 ("GET", "/config/logs", {"limit": "200"}, None)])
 
     def test_control_window_takes_the_type_from_the_run(self):
         self.sign_in(reviewer=True)

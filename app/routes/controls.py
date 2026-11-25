@@ -57,3 +57,20 @@ async def run_items(run_id: int, authz=Depends(require_login)):
 @router.post("/runs")
 async def trigger_run(payload: dict = Body(...), authz=Depends(require_login)):
     return await _forward("POST", "/runs", authz, payload=payload, status=201)
+
+
+# ---------- B2: Matrix und Aenderungsprotokoll ----------
+
+@router.get("/config")
+async def config(authz=Depends(require_login)):
+    return await _forward("GET", "/config", authz)
+
+
+@router.put("/config")
+async def config_update(payload: dict = Body(...), authz=Depends(require_login)):
+    return await _forward("PUT", "/config", authz, payload=payload)
+
+
+@router.get("/config/logs")
+async def config_logs(request: Request, authz=Depends(require_login)):
+    return await _forward("GET", "/config/logs", authz, params=_query(request, "subject_key", "offset", "limit"))

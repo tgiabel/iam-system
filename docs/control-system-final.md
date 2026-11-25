@@ -375,7 +375,7 @@ aus SD-API-Plan 0.5):
   | `short_name` (System) | Kürzel neben dem Namen |
   | `assignments` (Rolle) | Umfang der Rollenkontrolle: direkte Zuweisungen mit Status `ACTIVE`, `REQUESTED` oder `REVOCATION_REQUESTED`, also die `ASSIGNMENT`-Positionen ohne `REVOKED` (M1) |
   | `deputy_role` | abgeleitet: Prüferrolle der Prüferrolle (3.6), nur lesend |
-  | `next_run` | dieselbe Fälligkeitslogik wie `planned` (BR 2): nächste Periodengrenze nach heute, nicht vor `active_from`. `null` bei einer Lücke, bei `NONE` und solange `active_from` `null` ist (M2); die Matrix zeigt dann „Kontrollen nicht aktiv“ im Tooltip des Takts |
+  | `next_run` | dieselbe Fälligkeitslogik wie `planned` (BR 2): nächste Periodengrenze nach heute, nicht vor `active_from`. Gesetzt, sobald ein Lauf entstünde, also auch bei `control_role_without_holders` (Plan 9.0 B2); `null` bei fehlender Prüferrolle oder Turnus, `NONE`, System ohne genau eine `ACC`-Ressource und solange `active_from` `null` ist (M2); die Matrix zeigt dann „Kontrollen nicht aktiv“ im Tooltip des Takts |
   | `gaps` je Zeile | Codes `no_control_role`, `control_role_without_holders`, `no_interval`, `no_account_resource` (nur Systeme); bei `NONE` keine. Eine globale `gaps`-Liste braucht SOFA nicht |
   | `last_run` | entfällt, die Matrix zeigt ihn nicht |
   | Rechte | Ob bearbeitet werden darf, leitet SOFA aus `SOFA-FN-CTRL-ADMIN` ab; kein Feld nötig |
@@ -573,8 +573,9 @@ Damit nichts liegen bleibt, gilt diese Liste für die Integrationssession:
    Ereignisart `TRAINING_SCHEDULE` mit `event.label`, Paketänderung `REQUIREMENT_CHANGED` mit `old_requirement`,
    `requirement` und Bearbeitung `BOT`/`INTERNAL`/`EXTERNAL`/`EVENT` im Paket, Aufgaben „Ressource vergeben/entziehen“,
    Rollentypen `PRIMARY`/`SECONDARY`/`SKILL`/`TEMPLATE` (auch in der Matrix: Gruppe „Nebenrollen“).
-2. **Matrix-Seite:** Der Mock steht (Abschnitt 5), der Contract dazu in 3.7 (A11). Für die Integration fehlt nur die
-   Umstellung auf `/api/controls`.
+2. **Matrix-Seite** – angebunden am 24.11.2026 (SD-API B2, Plan 9.0): `/iks/config` gegen `/api/controls/config`
+   und `/config/logs` (neueste 200), Mock auf die B2-Codes und Protokollwerte als Text nachgezogen. Mit `?type=&q=`
+   öffnet sie vorgefiltert (Link aus den Detailseiten).
 3. **Proxy** `/api/controls/*` → `/sofa/controls/*` – für B1 steht er (24.11.2026, `app/routes/controls.py`, nur
    ausdrückliche Routen, Akteur aus der Sitzung, Fehler unverändert). Die Seiten `/iks` und `/iks/<run_id>` laufen ohne
    `?mock=` gegen die echte API, wo `controls_live()` gilt (Entwicklungsinstanz oder `CONTROLS_LIVE=1`,
@@ -602,7 +603,9 @@ Damit nichts liegen bleibt, gilt diese Liste für die Integrationssession:
    mit vorgewählter Rolle; `note` entfällt nach K2, `role` ist dort schon der Listenfilter) und Aufgabenseite
    `/tasks?task=` (Aufgabenmodal). Gebaut und gelesen über `SofaContract` (`userLink`, `parseUserLink`, `taskLink`,
    `parseTaskLink`), Details in [control-system.md](control-system.md) U13.
-9. **Detailseiten** von Rolle und System: Kontrollfelder lesend mit Link in die Matrix (3.7).
+9. **Detailseiten** von Rolle und System – erledigt am 24.11.2026: Angabe „Kontrolle“ (Turnus · prüft · Vertretung,
+   beim System dazu „Benutzerliste“) aus `GET /access/roles|systems/{id}`; der Turnus verlinkt mit `SOFA-PAGE-CTRL`
+   in die Matrix (`DetailShared.controlFacts`).
 10. **Archiv** der alten IKS-Berichte als Liste auf der Kontrollseite (`GET /sofa/iks/reports`, Exporte wie
     bisher).
 11. **Ablösung des Provisoriums** nach dem Inventar in [control-system.md](control-system.md). Der tote Code

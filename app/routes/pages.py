@@ -272,10 +272,18 @@ async def controls(request: Request, mock: str | None = None):
 
 @router.get("/iks/config", response_class=HTMLResponse)
 def control_config(request: Request, mock: str | None = None, authz=Depends(require_login)):
-    # IKS-Konfiguration als Matrix (finales Konzept 3.7, 5); bis SD-API B2 nur als Mock.
+    # IKS-Konfiguration als Matrix (finales Konzept 3.7, 5). Lesen mit SOFA-PAGE-CTRL, Bearbeiten mit
+    # SOFA-FN-CTRL-ADMIN (prüft die SD-API erneut); gegen die echte API, wo controls_live() gilt.
     scenario = control_system_mock.mock_scenario(mock)
     if not scenario:
-        return RedirectResponse(url="/iks" if controls_access.controls_live() else "/", status_code=307)
+        if not controls_access.controls_live():
+            return RedirectResponse(url="/", status_code=307)
+        page = controls_access.page_context(authz)
+        if not page["can_view_all"]:
+            return RedirectResponse(url="/iks", status_code=307)
+        return templates.TemplateResponse("control_config.html", _build_template_context(
+            request, user=authz.raw_user, authz=authz,
+            control_config=json.dumps(page, ensure_ascii=False).replace("</", "<\\/")))
     page = control_system_mock.page_context(scenario)
     if not page["can_view_all"]:
         return RedirectResponse(url=f"/iks?mock={scenario}", status_code=307)

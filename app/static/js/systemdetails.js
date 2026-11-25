@@ -139,6 +139,7 @@
         $("sys-meta").innerHTML = [
             ["Standard-Backlog", backlog],
             ["Standard-Bearbeitung", esc(D.HANDLING[systemHandling()] || systemHandling())],
+            ...D.controlFacts(s, { kind: "system", name: s.name, matrix: hasPerm("SOFA-PAGE-CTRL"), roles: hasPerm("SOFA-PAGE-ROLE") }),
             ["ID", esc(s.system_id)]
         ].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("");
     }

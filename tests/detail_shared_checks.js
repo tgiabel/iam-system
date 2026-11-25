@@ -98,3 +98,15 @@ assert.equal(shared.parseBotParams('"text"'), null);
 assert.equal(shared.parseBotParams("{queue_id: 1}"), null);
 
 console.log("detail_shared_checks: ok");
+
+// Kontrollfelder (SD-API B2): nur, wenn die API sie liefert; Matrix-Link nur mit Recht.
+assert.deepEqual(shared.controlFacts({ name: "X" }, { kind: "role" }), []);
+const ctlRole = { control_interval: "QUARTERLY", control_role: { id: 5, name: "Akademieleitung" }, deputy_role: { id: 3, name: "Führungskraft" } };
+assert.deepEqual(shared.controlFacts(ctlRole, { kind: "role", name: "Skill A" }),
+    [["Kontrolle", "quartalsweise · prüft Akademieleitung · Vertretung Führungskraft"]]);
+assert.ok(shared.controlFacts(ctlRole, { kind: "role", name: "Skill A", matrix: true })[0][1]
+    .startsWith('<a href="/iks/config?type=role&amp;q=Skill+A"'));
+assert.equal(shared.controlFacts({ control_interval: "NONE", control_role: null, deputy_role: null }, { kind: "system" }).length, 1);
+assert.deepEqual(shared.controlFacts({ control_interval: null, control_role: null, deputy_role: null, control_list_source: "IT" }, { kind: "system" })
+    .map(([key]) => key), ["Kontrolle", "Benutzerliste"]);
+console.log("detail_shared_checks control: ok");

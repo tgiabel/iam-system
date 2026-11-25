@@ -453,10 +453,9 @@
 
         if (ctx.can_view_all) {
             $("ctl-only-mine").hidden = false;
-            // Matrix gegen die echte API erst mit SD-API B2 (has_config).
             const config = $("ctl-config");
             config.href = ctx.mock ? `/iks/config?mock=${encodeURIComponent(ctx.mock)}` : "/iks/config";
-            config.hidden = ctx.has_config === false;
+            config.hidden = false;
         }
         const persona = $("ctl-persona");
         if (ctx.mock && ctx.personas?.length) {

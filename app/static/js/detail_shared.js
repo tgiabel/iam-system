@@ -375,7 +375,35 @@
             ${rolesBlock}`;
     }
 
+    // ---------- Kontrollsystem (SD-API B2, nur lesend; gepflegt wird in der Matrix /iks/config) ----------
+    const CONTROL_INTERVALS = { MONTHLY: "monatlich", QUARTERLY: "quartalsweise", SEMIANNUAL: "halbjährlich", ANNUAL: "jährlich", NONE: "keine Kontrolle" };
+
+    // Angaben für den Kopf der Rollen- bzw. Systemseite. Leer, solange die SD-API die Felder nicht liefert.
+    // opts: kind ("role" | "system"), name (für den Matrix-Link), matrix (SOFA-PAGE-CTRL), roles (SOFA-PAGE-ROLE).
+    function controlFacts(entity, opts = {}) {
+        if (!entity || !("control_interval" in entity)) return [];
+        const muted = text => `<span class="dp-muted">${esc(text)}</span>`;
+        const role = ref => (opts.roles ? `<a href="/roles/${esc(ref.id)}">${esc(ref.name)}</a>` : esc(ref.name));
+        const interval = entity.control_interval;
+        let text = interval ? esc(CONTROL_INTERVALS[interval] || interval) : muted("kein Turnus");
+        if (opts.matrix) {
+            const query = new URLSearchParams({ type: opts.kind || "role", q: opts.name || "" });
+            text = `<a href="/iks/config?${esc(query.toString())}" title="In der IKS-Konfiguration öffnen">${text}</a>`;
+        }
+        const parts = [text];
+        if (interval !== "NONE") {
+            parts.push(entity.control_role ? `prüft ${role(entity.control_role)}` : muted("keine Prüferrolle"));
+            if (entity.deputy_role) parts.push(`Vertretung ${role(entity.deputy_role)}`);
+        }
+        const facts = [["Kontrolle", parts.join(" · ")]];
+        if (opts.kind === "system" && interval !== "NONE") {
+            facts.push(["Benutzerliste", entity.control_list_source ? esc(entity.control_list_source) : muted("–")]);
+        }
+        return facts;
+    }
+
     return {
+        CONTROL_INTERVALS, controlFacts,
         esc, HANDLING, AUTOMATED, STATUS, REQUIREMENTS, PROTECTION, TASK_TYPES,
         getJson, send, chip, statusChip, typeSummary, requirementChip, protectionChip, handlingChip, handlingChoices,
         compareText, byIdentifier, matches, bindPanel, bindDialog,

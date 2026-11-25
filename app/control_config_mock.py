@@ -98,7 +98,8 @@ def _row(entry: dict, today: date, kind: str) -> dict:
             gaps.append("no_account_resource")
     row = {**entry, "subject_key": f"{kind}:{entry['id']}" if kind != "process" else "process",
            "control_role": _role_ref(control), "deputy_role": _role_ref(deputy), "gaps": gaps,
-           "next_run": None if gaps or interval == "NONE"
+           # 9.0 B2: gesetzt, sobald ein Lauf entstuende, also auch bei control_role_without_holders.
+           "next_run": None if set(gaps) - {"control_role_without_holders"} or interval == "NONE"
            else _next_run(interval, today, _state()["settings"]["active_from"])}
     row.pop("control_role_id")
     return row
@@ -114,7 +115,7 @@ def get_config(scenario: str) -> dict:
     process = {"id": None, "name": "Entzüge", "control_role_id": state["process"]["control_role_id"],
                "control_interval": "QUARTERLY"}
     return {
-        "roles": [_row(role, today, "role") for role in state["roles"].values()],
+        "roles": sorted((_row(role, today, "role") for role in state["roles"].values()), key=lambda row: row["name"]),
         "systems": [_row(system, today, "system") for system in state["systems"].values()],
         "process": _row(process, today, "process"),
         "settings": dict(state["settings"]),
@@ -148,27 +149,27 @@ def _validate(entry: dict, state: dict) -> tuple[dict | None, dict, list[dict]]:
         if value is not None and (not str(value).isdigit() or int(value) not in state["roles"]):
             error("control_role_id", "role_not_found", "Prüferrolle unbekannt.")
         elif value is not None and key == f"role:{int(value)}":
-            error("control_role_id", "control_role_self", "Eine Rolle kann sich nicht selbst prüfen.")
+            error("control_role_id", "self_reference", "Eine Rolle kann sich nicht selbst prüfen.")
         else:
             changes["control_role_id"] = int(value) if value is not None else None
-    if "control_interval" in changes and changes["control_interval"] not in INTERVALS:
-        error("control_interval", "interval_invalid", "Turnus unbekannt.")
+    if "control_interval" in changes and changes["control_interval"] is not None and changes["control_interval"] not in INTERVALS:
+        error("control_interval", "value_invalid", "Turnus unbekannt.")
     if "control_list_source" in changes:
         source = str(changes["control_list_source"] or "").strip() or None
         if source and len(source) > LIST_SOURCE_MAX:
-            error("control_list_source", "too_long", f"Höchstens {LIST_SOURCE_MAX} Zeichen.")
+            error("control_list_source", "value_invalid", f"Höchstens {LIST_SOURCE_MAX} Zeichen.")
         changes["control_list_source"] = source
     if "completion_days" in changes:
         days = changes["completion_days"]
         if not str(days).isdigit() or not 1 <= int(days) <= 365:
-            error("completion_days", "completion_days_invalid", "Frist 1 bis 365 Tage.")
+            error("completion_days", "value_invalid", "Frist 1 bis 365 Tage.")
         else:
             changes["completion_days"] = int(days)
     if "active_from" in changes and changes["active_from"] is not None:
         try:
             date.fromisoformat(str(changes["active_from"]))
         except ValueError:
-            error("active_from", "date_invalid", "Datum ungültig.")
+            error("active_from", "value_invalid", "Datum ungültig.")
     return target, changes, errors
 
 
@@ -179,10 +180,16 @@ def put_config(scenario: str, body: dict) -> dict:
         raise base.MockError(403, "forbidden", "Keine Berechtigung.")
     entries = (body or {}).get("entries") or []
     if not isinstance(entries, list) or not 1 <= len(entries) <= ENTRIES_MAX:
-        raise base.MockError(422, "entries_invalid", f"1 bis {ENTRIES_MAX} Einträge.")
+        raise base.MockError(422, "config_invalid", "Nichts gespeichert.", errors=[
+            {"subject_key": None, "field": None, "code": "entries_invalid", "message": f"1 bis {ENTRIES_MAX} Einträge."}])
     state = _state()
-    planned, errors = [], []
+    planned, errors, seen = [], [], set()
     for entry in entries:
+        key = str((entry or {}).get("subject_key") or "") if isinstance(entry, dict) else ""
+        if key in seen:
+            errors.append({"subject_key": key, "field": None, "code": "duplicate_subject", "message": "Gegenstand mehrfach."})
+            continue
+        seen.add(key)
         target, changes, entry_errors = _validate(entry if isinstance(entry, dict) else {}, state)
         errors += entry_errors
         planned.append((str((entry or {}).get("subject_key")), target, changes))
@@ -193,13 +200,19 @@ def put_config(scenario: str, body: dict) -> dict:
     for key, target, changes in planned:
         for field, value in changes.items():
             if target.get(field) != value:
-                log = {"at": at, "by": by, "subject_key": key, "subject": _subject_name(key),
-                       "field": field, "old_value": target.get(field), "new_value": value}
-                if field == "control_role_id":  # M4: Rollenname beim Schreiben, auch wenn die Rolle spaeter fehlt
-                    log.update(old_label=_role_name(log["old_value"]), new_label=_role_name(value))
+                # 9.0 B2: Werte als Text; old_label/new_label nur bei control_role_id (M4), sonst null.
+                role_field = field == "control_role_id"
+                log = {"at": at, "by": by, "subject_key": key, "subject": _subject_name(key), "field": field,
+                       "old_value": _text(target.get(field)), "new_value": _text(value),
+                       "old_label": _role_name(target.get(field)) if role_field else None,
+                       "new_label": _role_name(value) if role_field else None}
                 state["logs"].append(log)
                 target[field] = value
     return get_config(scenario)
+
+
+def _text(value) -> str | None:
+    return None if value is None else str(value)
 
 
 def _role_name(role_id: int | None) -> str | None:
@@ -215,9 +228,10 @@ def _subject_name(key: str) -> str:
     return {"process": "Prozesskontrolle", "settings": "Einstellungen"}.get(key, key)
 
 
-def get_logs(scenario: str) -> dict:
-    """GET /sofa/controls/config/logs (SOFA-PAGE-CTRL), neueste zuerst."""
+def get_logs(scenario: str, offset: int = 0, limit: int = 50) -> dict:
+    """GET /sofa/controls/config/logs (SOFA-PAGE-CTRL), neueste zuerst; limit 1–200, Standard 50."""
     if not base.PERSONAS[scenario]["view_all"]:
         raise base.MockError(403, "forbidden", "Keine Berechtigung.")
     logs = list(reversed(_state()["logs"]))
-    return {"total": len(logs), "items": logs}
+    limit = max(1, min(200, limit))
+    return {"total": len(logs), "items": logs[max(0, offset):max(0, offset) + limit]}

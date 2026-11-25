@@ -21,17 +21,26 @@
     const state = {
         data: null,
         loadError: "",
-        view: { type: readType(), search: "", quick: null, reviewer: null },
+        view: { ...readType(), quick: null, reviewer: null },
         selected: new Set(),
         logs: null,
     };
 
+    // Reiter und Suche: ?type=&q= aus den Detailseiten (Link am Turnus), sonst der zuletzt gewählte Reiter.
     function readType() {
+        const query = new URLSearchParams(window.location.search);
+        const linked = query.get("type");
+        if (M.TYPES.some(type => type.id === linked)) {
+            const search = query.get("q") || "";
+            ["type", "q"].forEach(key => query.delete(key));
+            window.history.replaceState(null, "", `${window.location.pathname}${query.toString() ? `?${query}` : ""}`);
+            return { type: linked, search };
+        }
         try {
             const value = window.localStorage.getItem(TYPE_KEY);
-            return M.TYPES.some(type => type.id === value) ? value : "role";
+            return { type: M.TYPES.some(type => type.id === value) ? value : "role", search: "" };
         } catch {
-            return "role";
+            return { type: "role", search: "" };
         }
     }
 
@@ -364,7 +373,8 @@
             return;
         }
         body.innerHTML = `<p class="dp-muted">Lädt …</p>`;
-        const { ok, data } = await fetchJson(url("/config/logs"));
+        // Neueste 200 (Höchstwert der SD-API); ältere Einträge liest die Seite nicht nach.
+        const { ok, data } = await fetchJson(withParams(`${apiBase}/config/logs`, { ...apiParams, limit: 200 }));
         if (!ok) {
             body.innerHTML = `<p class="dp-muted">${esc(apiErrorMessage(data, "Protokoll nicht verfügbar."))}</p>`;
             return;
@@ -482,6 +492,7 @@
             updateView({ type: button.dataset.type, quick: null, reviewer: null });
             $("ccf-board").scrollTop = 0;
         });
+        $("ccf-search").value = state.view.search;
         $("ccf-search").addEventListener("input", event => updateView({ search: event.target.value }));
         const lens = $("ccf-lens");
         lens.addEventListener("click", event => {
