@@ -21,6 +21,35 @@
   "trailers_required_after": "6dfc175ed63e666f0f6fb2e63f32405ccaa150c0",
   "releases": [
     {
+      "version": "1.7.23",
+      "date": "2026-11-26",
+      "scopes": [
+        "iks",
+        "internal"
+      ],
+      "requires": [
+        "sd-api >= 3.6.5"
+      ],
+      "notes": [
+        {
+          "scope": "internal",
+          "text": "Interne Verbesserungen (1 Änderung)."
+        }
+      ],
+      "changes": [
+        {
+          "version": "1.7.23",
+          "commit": "d64b72fafc8e",
+          "date": "2026-11-26",
+          "scopes": [
+            "iks"
+          ],
+          "notes": [],
+          "subject": "feat(iks): archive of the old IKS reports in the control overview"
+        }
+      ]
+    },
+    {
       "version": "1.7.22",
       "date": "2026-11-26",
       "scopes": [
