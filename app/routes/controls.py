@@ -205,3 +205,44 @@ async def assist(run_id: int, payload: dict = Body(...), authz=Depends(require_l
 @router.post("/runs/{run_id}/items/{item_id}/task-reminder")
 async def task_reminder(run_id: int, item_id: int, payload: dict | None = Body(default=None), authz=Depends(require_login)):
     return await _forward("POST", f"/runs/{run_id}/items/{item_id}/task-reminder", authz, payload=payload or {})
+
+
+# ---------- Archiv der alten IKS-Berichte (Plan 9.0, Nachtrag zu E1; Rechte prueft die SD-API: SOFA-PAGE-CTRL) ----------
+
+ARCHIVE_EXPORTS = ("html", "csv", "json")
+ARCHIVE_PAGE_MAX = 200
+
+
+@router.get("/archive")
+async def archive(offset: int = 0, limit: int = ARCHIVE_PAGE_MAX, authz=Depends(require_login)):
+    if not authz.user_id:
+        return _no_identity()
+    try:
+        data = await api_client.list_iks_reports(authz.user_id, offset=max(0, offset),
+                                                 limit=min(max(1, limit), ARCHIVE_PAGE_MAX))
+    except httpx.HTTPStatusError as exc:
+        return _api_error(exc)
+    except Exception as exc:
+        return internal_error(exc)
+    return JSONResponse(data, headers=NO_STORE)
+
+
+@router.get("/archive/{report_id}/exports/{export_format}")
+async def archive_export(report_id: str, export_format: str, authz=Depends(require_login)):
+    if not authz.user_id:
+        return _no_identity()
+    export_format = export_format.lower()
+    if export_format not in ARCHIVE_EXPORTS:
+        return JSONResponse({"detail": {"code": "export_invalid", "message": "Unbekanntes Exportformat."}},
+                            status_code=404, headers=NO_STORE)
+    try:
+        upstream = await api_client.download_iks_report_export(authz.user_id, report_id, export_format)
+    except httpx.HTTPStatusError as exc:
+        return _api_error(exc)
+    except Exception as exc:
+        return internal_error(exc)
+    headers = {**NO_STORE, "X-Content-Type-Options": "nosniff"}
+    if upstream.headers.get("content-disposition"):
+        headers["Content-Disposition"] = upstream.headers["content-disposition"]
+    return Response(upstream.content, media_type=upstream.headers.get("content-type", "application/octet-stream"),
+                    headers=headers)

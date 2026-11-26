@@ -1333,6 +1333,47 @@ class ControlsLiveTests(unittest.TestCase):
             self.assertIn("Stand", header)
             self.assertIn("bestätigt", archive.read("siegel.txt").decode())
 
+    def test_archive_page_needs_the_overview_right_and_live(self):
+        self.sign_in(reviewer=True)
+        self.assertEqual(self.client.get("/iks/archiv", follow_redirects=False).headers["location"], "/iks")
+        self.sign_in("SOFA-PAGE-CTRL")
+        self.assertIn('id="control-archive-page"', self.client.get("/iks/archiv").text)
+        with patch.dict(os.environ, {"APP_ENV": "production"}):
+            self.assertEqual(self.client.get("/iks/archiv", follow_redirects=False).headers["location"], "/")
+        self.assertIn('id="ctl-archive"', self.client.get("/iks").text)
+
+    def test_bff_forwards_the_archive(self):
+        self.sign_in("SOFA-PAGE-CTRL")
+        calls = []
+
+        async def listing(user_id, *, offset=0, limit=200):
+            calls.append((user_id, offset, limit))
+            return {"total": 1, "items": [{"report_id": "r1", "report_type": "process"}]}
+
+        async def export(user_id, report_id, export_format):
+            calls.append((user_id, report_id, export_format))
+            if report_id == "gone":
+                response = httpx.Response(404, json={"detail": "Bericht nicht gefunden."},
+                                          request=httpx.Request("GET", "http://api/sofa/iks/reports/gone"))
+                raise httpx.HTTPStatusError("404", request=response.request, response=response)
+            return httpx.Response(200, content=b"<html></html>", headers={
+                "content-type": "text/html; charset=utf-8", "content-disposition": 'inline; filename="r1.html"'})
+
+        with patch("app.routes.controls.api_client.list_iks_reports", listing), \
+                patch("app.routes.controls.api_client.download_iks_report_export", export):
+            listed = self.client.get("/api/controls/archive", params={"offset": "-3", "limit": "999"})
+            html = self.client.get("/api/controls/archive/r1/exports/HTML")
+            missing = self.client.get("/api/controls/archive/gone/exports/csv")
+            bad = self.client.get("/api/controls/archive/r1/exports/pdf")
+        self.assertEqual(listed.json()["total"], 1)
+        self.assertEqual(calls[0], (9606, 0, 200), "offset und limit begrenzt")
+        self.assertEqual((html.status_code, html.content, html.headers["content-disposition"]),
+                         (200, b"<html></html>", 'inline; filename="r1.html"'))
+        self.assertEqual(calls[1], (9606, "r1", "html"))
+        self.assertEqual(missing.status_code, 404)
+        self.assertEqual(bad.status_code, 404)
+        self.assertEqual(len(calls), 3, "unbekanntes Format geht nicht an die SD-API")
+
     def test_detail_pages_show_control_facts_only_when_live(self):
         self.sign_in("SOFA-PAGE-SYS", "SOFA-PAGE-ROLE")
         for url, marker in (("/systems/5", 'id="system-page"'), ("/roles/7", 'id="role-page"')):

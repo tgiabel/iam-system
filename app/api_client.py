@@ -656,6 +656,11 @@ class APIClient:
             timeout=IKS_REPORT_TIMEOUT_SECONDS,
         )
 
+    async def list_iks_reports(self, user_id: int, *, offset: int = 0, limit: int = 200) -> dict:
+        """Archiv der alten IKS-Berichte (SD-API-Plan 9.0, Nachtrag zu E1): neueste zuerst, SOFA-PAGE-CTRL."""
+        return await self._get(SOFA_BASE_URL, "/iks/reports", params={"offset": offset, "limit": limit},
+                               headers=self._iks_headers(user_id))
+
     async def download_iks_report_export(self, user_id: int, report_id: str, export_format: str) -> httpx.Response:
         encoded_report_id = quote(str(report_id), safe="")
         return await self._request(

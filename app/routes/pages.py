@@ -272,6 +272,18 @@ async def controls(request: Request, mock: str | None = None):
     )
 
 
+@router.get("/iks/archiv", response_class=HTMLResponse)
+def control_archive(request: Request, authz=Depends(require_login)):
+    # Archiv der alten IKS-Berichte (Plan 12.2 S2, SD-API 9.0 Nachtrag zu E1). Nur gegen die echte API und mit
+    # SOFA-PAGE-CTRL (prüft die SD-API erneut); der Mock hat kein Archiv.
+    if not controls_access.controls_live():
+        return RedirectResponse(url="/", status_code=307)
+    if not authz.has_permission(controls_access.PAGE):
+        return RedirectResponse(url="/iks", status_code=307)
+    return templates.TemplateResponse("control_archive.html", _build_template_context(
+        request, user=authz.raw_user, authz=authz))
+
+
 @router.get("/iks/config", response_class=HTMLResponse)
 def control_config(request: Request, mock: str | None = None, authz=Depends(require_login)):
     # IKS-Konfiguration als Matrix (finales Konzept 3.7, 5). Lesen mit SOFA-PAGE-CTRL, Bearbeiten mit

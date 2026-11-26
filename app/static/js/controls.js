@@ -456,6 +456,8 @@
             const config = $("ctl-config");
             config.href = ctx.mock ? `/iks/config?mock=${encodeURIComponent(ctx.mock)}` : "/iks/config";
             config.hidden = false;
+            // Archiv der alten IKS-Berichte nur gegen die echte API (der Mock hat keins).
+            $("ctl-archive").hidden = Boolean(ctx.mock);
         }
         const persona = $("ctl-persona");
         if (ctx.mock && ctx.personas?.length) {

@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+
+{% set page_title = "IKS-Archiv" %}
+{% block body_class %}app-fixed app-fixed-flush app-fixed-until-900{% endblock %}
+{% block favicon %}/static/img/roles.png{% endblock %}
+
+{% block css %}
+<link rel="stylesheet" href="/static/css/control_archive.css?v={{ static_v }}">
+{% endblock %}
+
+{% block scripts %}
+<script defer src="/static/js/list_page.js?v={{ static_v }}"></script>
+<script defer src="/static/js/control_archive.js?v={{ static_v }}"></script>
+{% endblock %}
+
+{% block content %}
+<div class="ui-list-page car-page" id="control-archive-page">
+    <header class="ui-page-toolbar">
+        <h1 class="ui-page-title">IKS-Archiv</h1>
+        <input type="search" id="car-search" class="ui-input ui-page-search" placeholder="Titel, Ersteller" aria-label="Archiv durchsuchen" autocomplete="off">
+        <div class="ui-toolbar-end">
+            <span class="ui-toolbar-count" id="car-count" aria-live="polite"></span>
+        </div>
+    </header>
+    <div class="ui-quick-filters" id="car-quick" role="group" aria-label="Berichtsart"></div>
+    <section class="ui-table-card ui-list-card">
+        <div class="table-wrapper">
+            <table class="ui-table-compact" id="car-table">
+                <thead>
+                    <tr>
+                        <th class="car-col-date">Erstellt</th>
+                        <th class="car-col-type">Art</th>
+                        <th>Titel</th>
+                        <th class="car-col-by">Erstellt von</th>
+                        <th class="car-col-digest">Prüfsumme</th>
+                        <th class="car-col-exports"><span class="ui-visually-hidden">Exporte</span></th>
+                    </tr>
+                </thead>
+                <tbody id="car-body"></tbody>
+            </table>
+        </div>
+        <div class="car-more" id="car-more" hidden>
+            <button type="button" class="ui-flat-button ui-flat-button--sm" id="car-more-btn">Weitere laden</button>
+        </div>
+    </section>
+</div>
+{% endblock %}

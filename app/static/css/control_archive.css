@@ -1,0 +1,40 @@
+/* IKS-Archiv (control_archive.html): Liste der alten Berichte mit Exporten. */
+.car-page .ui-list-card {
+    min-height: 0;
+}
+
+.car-col-date,
+.car-col-type,
+.car-col-by {
+    white-space: nowrap;
+}
+
+.car-col-digest {
+    width: 1%;
+}
+
+.car-digest {
+    font-size: 0.8rem;
+    color: var(--ui-text-muted);
+}
+
+.car-col-exports {
+    width: 1%;
+    white-space: nowrap;
+    text-align: right;
+}
+
+.car-col-exports .ui-flat-button + .ui-flat-button {
+    margin-left: 0.25rem;
+}
+
+.car-more {
+    display: flex;
+    justify-content: center;
+    padding: 0.75rem;
+    border-top: 1px solid var(--ui-border);
+}
+
+.car-col-exports a.ui-flat-button {
+    text-decoration: none;
+}

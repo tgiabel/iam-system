@@ -626,7 +626,9 @@ Damit nichts liegen bleibt, gilt diese Liste für die Integrationssession:
 9. **Detailseiten** von Rolle und System – erledigt am 24.11.2026: Angabe „Kontrolle“ (Turnus · prüft · Vertretung,
    beim System dazu „Benutzerliste“) aus `GET /access/roles|systems/{id}`; der Turnus verlinkt mit `SOFA-PAGE-CTRL`
    in die Matrix (`DetailShared.controlFacts`).
-10. **Archiv** der alten IKS-Berichte als Liste auf der Kontrollseite (`GET /sofa/iks/reports`, Exporte wie
-    bisher).
+10. **Archiv** der alten IKS-Berichte – gebaut am 26.11.2026 (SD-API Plan 9.0, Nachtrag zu E1, ad4f3b4): eigene Seite
+    `/iks/archiv` (Knopf „Archiv“ in der Übersicht, `SOFA-PAGE-CTRL`, nur wo `controls_live()` gilt, nicht im Mock),
+    Liste über `/api/controls/archive` (je 200, „Weitere laden“), Exporte HTML/CSV/JSON über
+    `/api/controls/archive/{id}/exports/{format}`. Braucht die SD-API mit dem Listing (nach v3.6.4).
 11. **Ablösung des Provisoriums** nach dem Inventar in [control-system.md](control-system.md). Der tote Code
     (`iks.html`, `iks.js`, `/api/processes/iks`) ist am 24.11.2026 entfernt.
