@@ -145,7 +145,10 @@
         if (role.parent_role_id) {
             meta.push(["Erbt von", `<a href="/roles/${esc(role.parent_role_id)}">${esc(role.parent_role_name || role.parent_role_id)}</a>`]);
         }
-        meta.push(...D.controlFacts(role, { kind: "role", name: role.name, matrix: hasPerm("SOFA-PAGE-CTRL"), roles: true }));
+        // Kontrollsystem erst, wo es aktiv ist (controls_live, wie Menü und /iks).
+        if ($("role-page").dataset.controlsLive) {
+            meta.push(...D.controlFacts(role, { kind: "role", name: role.name, matrix: hasPerm("SOFA-PAGE-CTRL"), roles: true }));
+        }
         meta.push(["Angelegt", esc(formatDate(role.created_at))]);
         meta.push(["ID", esc(role.role_id)]);
         $("role-meta").innerHTML = meta.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("");

@@ -1333,6 +1333,15 @@ class ControlsLiveTests(unittest.TestCase):
             self.assertIn("Stand", header)
             self.assertIn("bestätigt", archive.read("siegel.txt").decode())
 
+    def test_detail_pages_show_control_facts_only_when_live(self):
+        self.sign_in("SOFA-PAGE-SYS", "SOFA-PAGE-ROLE")
+        for url, marker in (("/systems/5", 'id="system-page"'), ("/roles/7", 'id="role-page"')):
+            tag = self.client.get(url).text.split(marker, 1)[1].split(">", 1)[0]
+            self.assertIn('data-controls-live="1"', tag, url)
+            with patch.dict(os.environ, {"APP_ENV": "production"}):
+                tag = self.client.get(url).text.split(marker, 1)[1].split(">", 1)[0]
+            self.assertIn('data-controls-live=""', tag, url)
+
     def test_bff_forwards_the_b5_routes(self):
         self.sign_in(reviewer=True)
         calls = []

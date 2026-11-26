@@ -212,7 +212,8 @@ async def systems(request: Request, mock: str | None = None,
 async def system_details(request: Request, system_id: str, authz=Depends(require_permission("SOFA-PAGE-SYS", redirect_to="/"))):
     return templates.TemplateResponse(
         "systemdetails.html",
-        _build_template_context(request, user=authz.raw_user, authz=authz, system_id=system_id),
+        _build_template_context(request, user=authz.raw_user, authz=authz, system_id=system_id,
+                                controls_live=controls_access.controls_live()),
     )
 
 
@@ -239,7 +240,8 @@ async def roles(request: Request, mock: str | None = None,
 async def role_details(request: Request, role_id: str, authz=Depends(require_permission("SOFA-PAGE-ROLE", redirect_to="/"))):
     return templates.TemplateResponse(
         "rollendetails.html",
-        _build_template_context(request, user=authz.raw_user, authz=authz, role_id=role_id),
+        _build_template_context(request, user=authz.raw_user, authz=authz, role_id=role_id,
+                                controls_live=controls_access.controls_live()),
     )
 
 
