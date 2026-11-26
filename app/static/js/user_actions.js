@@ -1076,6 +1076,8 @@ const sidebarController = {
             const [roleResourceEntries, resourceMap] = await Promise.all([
                 Promise.all(
                     roles.map(async role => {
+                        // Platzhalter ohne echte Rolle (role_id 0) nicht abfragen: die SD-API kennt sie nicht (404).
+                        if (!(Number(role.role_id) > 0)) return [role.role_id, []];
                         try {
                             const res = await api.getRoleResources(role.role_id);
                             return [role.role_id, Array.isArray(res) ? res : []];
