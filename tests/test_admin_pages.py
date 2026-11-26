@@ -73,6 +73,22 @@ class AdminPagesTest(unittest.TestCase):
         self.assertTrue((ROOT / "app/static/css/page_w_table.css").exists())
 
 
+class ScriptOrderTest(unittest.TestCase):
+    """detail_shared.js braucht im Browser window.ResourceGuide; fehlt resource_guide.js davor, bricht die Seite ab
+    (Systemuebersicht blieb seit v1.7.6 leer)."""
+
+    def test_detail_shared_loads_after_resource_guide(self):
+        templates = Path(__file__).resolve().parent.parent / "app" / "templates"
+        pages = [path for path in templates.rglob("*.html") if "detail_shared.js" in path.read_text(encoding="utf-8")]
+        self.assertTrue(pages)
+        for path in pages:
+            html = path.read_text(encoding="utf-8")
+            guide = html.find("/static/js/resource_guide.js")
+            with self.subTest(template=path.name):
+                self.assertNotEqual(guide, -1)
+                self.assertLess(guide, html.find("/static/js/detail_shared.js"))
+
+
 class DeepLinkTest(unittest.TestCase):
     """Ziele der Zeilenmenüs und die Vorfilter, die sie auf den Zielseiten auslösen."""
 
