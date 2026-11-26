@@ -21,6 +21,198 @@
   "trailers_required_after": "6dfc175ed63e666f0f6fb2e63f32405ccaa150c0",
   "releases": [
     {
+      "version": "1.7.22",
+      "date": "2026-11-26",
+      "scopes": [
+        "iks",
+        "internal",
+        "systems",
+        "tasks",
+        "users"
+      ],
+      "requires": [],
+      "notes": [
+        {
+          "scope": "tasks",
+          "text": "Der Aufgabenzähler in der Navigation zeigt die offenen Aufgaben wieder direkt beim Seitenaufruf."
+        },
+        {
+          "scope": "systems",
+          "text": "Die Systemverwaltung zeigt die Liste der Systeme wieder an."
+        },
+        {
+          "scope": "internal",
+          "text": "Interne Verbesserungen (14 Änderungen)."
+        }
+      ],
+      "changes": [
+        {
+          "version": "1.7.22",
+          "commit": "c0c175db176b",
+          "date": "2026-11-26",
+          "scopes": [
+            "iks"
+          ],
+          "notes": [],
+          "subject": "feat(iks): control facts on detail pages only where the control system is live"
+        },
+        {
+          "version": "1.7.21",
+          "commit": "15962f3b723b",
+          "date": "2026-11-26",
+          "scopes": [
+            "users"
+          ],
+          "notes": [],
+          "subject": "fix(users): skip placeholder roles when loading role resources"
+        },
+        {
+          "version": "1.7.20",
+          "commit": "9116d5cb8e23",
+          "date": "2026-11-26",
+          "scopes": [
+            "systems"
+          ],
+          "notes": [
+            "Die Systemverwaltung zeigt die Liste der Systeme wieder an."
+          ],
+          "subject": "fix(systems): load the resource guide script on the systems overview"
+        },
+        {
+          "version": "1.7.19",
+          "commit": "a1e71395d9b9",
+          "date": "2026-11-25",
+          "scopes": [
+            "iks"
+          ],
+          "notes": [],
+          "subject": "feat(iks): assist and task reminder against the SD-API (B5)"
+        },
+        {
+          "version": "1.7.18",
+          "commit": "55ea4680ce1c",
+          "date": "2026-11-25",
+          "scopes": [
+            "iks"
+          ],
+          "notes": [],
+          "subject": "feat(iks): decisions, flags, completion and evidence archive against the SD-API (B4)"
+        },
+        {
+          "version": "1.7.17",
+          "commit": "15e42afe6d96",
+          "date": "2026-11-25",
+          "scopes": [
+            "iks"
+          ],
+          "notes": [],
+          "subject": "feat(iks): system control upload and download against the SD-API (B3)"
+        },
+        {
+          "version": "1.7.16",
+          "commit": "1778de579d7c",
+          "date": "2026-11-25",
+          "scopes": [
+            "iks"
+          ],
+          "notes": [],
+          "subject": "feat(iks): configuration matrix and detail fields against the SD-API (B2)"
+        },
+        {
+          "version": "1.7.15",
+          "commit": "881b89dd8523",
+          "date": "2026-11-24",
+          "scopes": [
+            "iks"
+          ],
+          "notes": [],
+          "subject": "feat(iks): BFF and live pages for the SD-API control runs (B1)"
+        },
+        {
+          "version": "1.7.14",
+          "commit": "4e275947ab75",
+          "date": "2026-11-24",
+          "scopes": [
+            "tasks"
+          ],
+          "notes": [
+            "Der Aufgabenzähler in der Navigation zeigt die offenen Aufgaben wieder direkt beim Seitenaufruf."
+          ],
+          "subject": "fix(tasks): nav counters from the poll on page load"
+        },
+        {
+          "version": "1.7.13",
+          "commit": "0bc499ab615f",
+          "date": "2026-11-24",
+          "scopes": [
+            "iks"
+          ],
+          "notes": [],
+          "subject": "fix(iks): align the control mock with the SD-API B1 contract"
+        },
+        {
+          "version": "1.7.12",
+          "commit": "1d681cb7f53c",
+          "date": "2026-11-24",
+          "scopes": [
+            "iks"
+          ],
+          "notes": [],
+          "subject": "feat(iks): deep links into user administration and tasks"
+        },
+        {
+          "version": "1.7.11",
+          "commit": "002ab368a345",
+          "date": "2026-11-24",
+          "scopes": [
+            "iks"
+          ],
+          "notes": [],
+          "subject": "chore(iks): remove the dead IKS page and process report route"
+        },
+        {
+          "version": "1.7.10",
+          "commit": "3bc9a85f69b2",
+          "date": "2026-11-24",
+          "scopes": [
+            "iks"
+          ],
+          "notes": [],
+          "subject": "refactor(iks): shared timeline for the task modal and the control window"
+        },
+        {
+          "version": "1.7.9",
+          "commit": "6f152ca5ceff",
+          "date": "2026-11-24",
+          "scopes": [
+            "iks"
+          ],
+          "notes": [],
+          "subject": "feat(iks): matrix mock on M1–M6, controls under Admin › Kontrollsystem"
+        },
+        {
+          "version": "1.7.8",
+          "commit": "b5e8b05eaac9",
+          "date": "2026-11-24",
+          "scopes": [
+            "iks"
+          ],
+          "notes": [],
+          "subject": "feat(iks): configuration matrix and mock aligned with the SD-API review"
+        },
+        {
+          "version": "1.7.7",
+          "commit": "b3f8781dc390",
+          "date": "2026-11-24",
+          "scopes": [
+            "iks"
+          ],
+          "notes": [],
+          "subject": "feat(iks): control system mock and final concept for the SD-API"
+        }
+      ]
+    },
+    {
       "version": "1.7.6",
       "date": "2026-11-18",
       "scopes": [
