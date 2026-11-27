@@ -21,6 +21,36 @@
   "trailers_required_after": "6dfc175ed63e666f0f6fb2e63f32405ccaa150c0",
   "releases": [
     {
+      "version": "1.7.25",
+      "date": "2026-11-27",
+      "scopes": [
+        "roles",
+        "users"
+      ],
+      "requires": [],
+      "notes": [
+        {
+          "scope": "users",
+          "text": "Rollenfilter der Userverwaltung berücksichtigt Vererbung und bietet auch Templates an"
+        }
+      ],
+      "changes": [
+        {
+          "version": "1.7.25",
+          "commit": "1bc3e930015d",
+          "date": "2026-11-27",
+          "scopes": [
+            "users",
+            "roles"
+          ],
+          "notes": [
+            "Rollenfilter der Userverwaltung berücksichtigt Vererbung und bietet auch Templates an"
+          ],
+          "subject": "feat(users): role filter with inheritance, templates as filter options"
+        }
+      ]
+    },
+    {
       "version": "1.7.24",
       "date": "2026-11-27",
       "scopes": [
