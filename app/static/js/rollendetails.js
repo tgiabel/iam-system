@@ -8,6 +8,8 @@
     const $ = id => document.getElementById(id);
 
     const ROLE_TYPES = { PRIMARY: "Hauptrolle", SECONDARY: "Nebenrolle", SKILL: "Skill", TEMPLATE: "Template" };
+    // Erlaubte Typen der Elternrolle (wie Rollenmanagement). Die SD-API prüft nur Selbstbezug, Existenz und Zyklen.
+    const PARENT_TYPES = { PRIMARY: ["TEMPLATE", "PRIMARY"], TEMPLATE: ["TEMPLATE"], SECONDARY: ["SECONDARY"], SKILL: [] };
 
     const state = {
         roleId: null,
@@ -422,12 +424,37 @@
         $("edit-type").innerHTML = Object.entries(ROLE_TYPES)
             .map(([v, l]) => `<option value="${v}" ${v === role.role_type ? "selected" : ""}>${l}</option>`).join("");
         setEditStatus(role.status || "ACTIVE");
-        $("edit-parent").innerHTML = `<option value="">Keine</option>` + state.roles
-            .filter(r => r.role_id !== role.role_id)
-            .sort((a, b) => D.compareText(a.name, b.name))
-            .map(r => `<option value="${esc(r.role_id)}" ${String(r.role_id) === String(role.parent_role_id ?? "") ? "selected" : ""}>${esc(r.name)} · ${esc(ROLE_TYPES[r.role_type] || r.role_type)}</option>`)
-            .join("");
+        renderEditParent(role.parent_role_id ?? "");
         $("role-edit-dialog").showModal();
+    }
+
+    // Elternrollen passend zum gewählten Typ, ohne die Rolle selbst und ihre Nachfahren (Zyklus). Eine
+    // bestehende, abweichende Elternrolle bleibt bei unverändertem Typ wählbar, damit Speichern sie nicht löscht.
+    function renderEditParent(selected) {
+        const role = state.role;
+        const type = $("edit-type").value;
+        const allowed = PARENT_TYPES[type] || [];
+        const excluded = new Set([String(role.role_id), ...descendantIds(role.role_id)]);
+        const keep = id => type === role.role_type && String(id) === String(role.parent_role_id ?? "");
+        const candidates = state.roles.filter(r => !excluded.has(String(r.role_id))
+            && (allowed.includes(r.role_type) || keep(r.role_id)));
+        const value = candidates.some(r => String(r.role_id) === String(selected)) ? String(selected) : "";
+        $("edit-parent").innerHTML = `<option value="">Keine</option>` + candidates
+            .sort((a, b) => D.compareText(a.name, b.name))
+            .map(r => `<option value="${esc(r.role_id)}" ${String(r.role_id) === value ? "selected" : ""}>${esc(r.name)} · ${esc(ROLE_TYPES[r.role_type] || r.role_type)}</option>`)
+            .join("");
+        $("edit-parent-field").hidden = !allowed.length && !value;
+    }
+
+    function descendantIds(roleId) {
+        const ids = [];
+        const queue = [String(roleId)];
+        while (queue.length) {
+            const current = queue.shift();
+            state.roles.filter(r => String(r.parent_role_id ?? "") === current && !ids.includes(String(r.role_id)))
+                .forEach(r => { ids.push(String(r.role_id)); queue.push(String(r.role_id)); });
+        }
+        return ids;
     }
 
     function setEditStatus(value) {
@@ -788,6 +815,7 @@
         $("res-panel-req").addEventListener("click", fromPanel(openRequirement));
         $("pkg-add-btn").addEventListener("click", openAdd);
         $("role-edit-btn").addEventListener("click", openEdit);
+        $("edit-type").addEventListener("change", () => renderEditParent($("edit-parent").value));
 
         D.bindPanel($("res-panel-overlay"), closeResource);
         $("res-panel-body").addEventListener("click", event => {

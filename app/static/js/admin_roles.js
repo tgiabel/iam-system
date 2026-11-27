@@ -1,5 +1,5 @@
 // Rollenmanagement: links der Vererbungsbaum der Funktionen (Templates + Hauptrollen), rechts die
-// Neben- und Skillrollen. Vererbung gibt es nur zwischen Funktionen. Daten aus /api/views/roles.
+// Neben- und Skillrollen. Elternrollen je Typ: PARENT_TYPES (wie Rollendetails). Daten aus /api/views/roles.
 document.addEventListener("DOMContentLoaded", () => {
     "use strict";
 
@@ -10,6 +10,8 @@ document.addEventListener("DOMContentLoaded", () => {
     const params = new URLSearchParams(window.location.search);
 
     const TREE_TYPES = new Set(["PRIMARY", "TEMPLATE"]);
+    // Erlaubte Typen der Elternrolle. Die SD-API prüft das (noch) nicht, nur Selbstbezug, Existenz und Zyklen.
+    const PARENT_TYPES = { PRIMARY: ["TEMPLATE", "PRIMARY"], TEMPLATE: ["TEMPLATE"], SECONDARY: ["SECONDARY"], SKILL: [] };
     const TYPE_LABELS = { PRIMARY: "Hauptrolle", TEMPLATE: "Template", SECONDARY: "Nebenrolle", SKILL: "Skill" };
     const QUICK = {
         noUsers: { label: "ohne User", test: role => role.role_type !== "TEMPLATE" && !users(role).length },
@@ -58,7 +60,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     function parentOf(role) {
-        const parent = TREE_TYPES.has(role.role_type) ? roleById.get(String(role.parent_role_id ?? "")) : null;
+        const parent = roleById.get(String(role.parent_role_id ?? ""));
         return parent && parent !== role ? parent : null;
     }
 
@@ -414,27 +416,30 @@ document.addEventListener("DOMContentLoaded", () => {
     const form = document.getElementById("roles-create-form");
     const typeSelect = document.getElementById("roles-create-type");
     const parentField = document.getElementById("roles-create-parent-field");
+    const parentSelect = document.getElementById("roles-create-parent");
 
-    function syncCreateFields() {
-        // Vererbung nur für Funktionen: Elternrollen sind die Templates.
-        parentField.hidden = !TREE_TYPES.has(typeSelect.value);
+    // Elternrollen passend zum gewählten Typ; eine noch passende Auswahl bleibt beim Typwechsel stehen.
+    function syncCreateFields(parent = parentSelect.value) {
+        const allowed = PARENT_TYPES[typeSelect.value] || [];
+        parentField.hidden = !allowed.length;
+        const candidates = data.roles.filter(role => allowed.includes(role.role_type));
+        // Bei Hauptrollen stehen Templates und Hauptrollen zur Wahl; dann steht der Typ hinter dem Namen.
+        const label = role => allowed.length > 1 ? `${role.name} · ${TYPE_LABELS[role.role_type]}` : role.name;
+        parentSelect.innerHTML = '<option value="">Keine</option>' + candidates
+            .filter(role => !isInactive(role)).sort(byName)
+            .map(role => `<option value="${escapeHtml(role.role_id)}">${escapeHtml(label(role))}</option>`).join("");
+        parentSelect.value = candidates.some(role => String(role.role_id) === String(parent)) ? String(parent) : "";
     }
-
-    const options = (roles, placeholder) => (placeholder ? `<option value="">${placeholder}</option>` : "") + roles
-        .filter(role => !isInactive(role)).sort(byName)
-        .map(role => `<option value="${escapeHtml(role.role_id)}">${escapeHtml(role.name)}</option>`).join("");
 
     function openCreate({ type = "PRIMARY", parent = "" } = {}) {
         form.reset();
         typeSelect.value = type;
-        document.getElementById("roles-create-parent").innerHTML = options(data.roles.filter(role => role.role_type === "TEMPLATE"), "Keine");
-        document.getElementById("roles-create-parent").value = parent;
-        syncCreateFields();
+        syncCreateFields(parent);
         dialog.showModal();
     }
 
     document.getElementById("roles-create").addEventListener("click", () => openCreate());
-    typeSelect.addEventListener("change", syncCreateFields);
+    typeSelect.addEventListener("change", () => syncCreateFields());
     dialog.querySelectorAll("[data-dialog-close]").forEach(button => button.addEventListener("click", () => dialog.close()));
     window.SofaDialog.closeOnBackdrop(dialog);
     form.addEventListener("submit", async event => {
@@ -445,7 +450,7 @@ document.addEventListener("DOMContentLoaded", () => {
             return;
         }
         const fields = new FormData(form);
-        const parent = TREE_TYPES.has(typeSelect.value) ? fields.get("parent_role_id") : "";
+        const parent = (PARENT_TYPES[typeSelect.value] || []).length ? fields.get("parent_role_id") : "";
         const submit = form.querySelector('[type="submit"]');
         submit.disabled = true;
         try {
@@ -521,6 +526,10 @@ document.addEventListener("DOMContentLoaded", () => {
         }
         if (role.role_type === "TEMPLATE") {
             items.push({ separator: true }, { id: "new-primary", label: "Hauptrolle darunter anlegen" }, { id: "new-template", label: "Template darunter anlegen" });
+        } else if (!isInactive(role) && role.role_type === "PRIMARY") {
+            items.push({ separator: true }, { id: "new-primary", label: "Hauptrolle darunter anlegen" });
+        } else if (!isInactive(role) && role.role_type === "SECONDARY") {
+            items.push({ separator: true }, { id: "new-secondary", label: "Nebenrolle darunter anlegen" });
         }
         if (canToggle(role)) {
             items.push({ separator: true }, isInactive(role)
@@ -534,8 +543,9 @@ document.addEventListener("DOMContentLoaded", () => {
 
     function runAction(id, role) {
         const roleId = String(role.role_id);
-        if (id === "new-primary" || id === "new-template") {
-            openCreate({ type: id === "new-primary" ? "PRIMARY" : "TEMPLATE", parent: roleId });
+        const createType = { "new-primary": "PRIMARY", "new-template": "TEMPLATE", "new-secondary": "SECONDARY" }[id];
+        if (createType) {
+            openCreate({ type: createType, parent: roleId });
         } else if (id === "users") {
             // Userverwaltung mit dieser Rolle als Filter.
             window.location.href = `/users?${withMock({ role: roleId })}`;

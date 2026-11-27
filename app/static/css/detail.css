@@ -512,6 +512,10 @@ body.app-fixed .dp-fill {
     min-width: 0;
 }
 
+.dp-field[hidden] {
+    display: none;
+}
+
 .dp-field > label,
 .dp-field > .dp-field-label {
     font-size: 0.85rem;
