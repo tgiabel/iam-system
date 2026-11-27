@@ -21,6 +21,49 @@
   "trailers_required_after": "6dfc175ed63e666f0f6fb2e63f32405ccaa150c0",
   "releases": [
     {
+      "version": "1.7.27",
+      "date": "2026-11-27",
+      "scopes": [
+        "iks",
+        "internal"
+      ],
+      "requires": [],
+      "notes": [
+        {
+          "scope": "iks",
+          "text": "Das neue Kontrollsystem ist unter Admin › Kontrollsystem erreichbar; das bisherige IKS-Werkzeug bleibt vorerst unter Berichte."
+        },
+        {
+          "scope": "internal",
+          "text": "Interne Verbesserungen (1 Änderung)."
+        }
+      ],
+      "changes": [
+        {
+          "version": "1.7.27",
+          "commit": "5048ab8d7716",
+          "date": "2026-11-27",
+          "scopes": [
+            "iks"
+          ],
+          "notes": [
+            "Das neue Kontrollsystem ist unter Admin › Kontrollsystem erreichbar; das bisherige IKS-Werkzeug bleibt vorerst unter Berichte."
+          ],
+          "subject": "feat(iks): switch the control system live in prod"
+        },
+        {
+          "version": "1.7.26",
+          "commit": "6a91ae567d46",
+          "date": "2026-11-27",
+          "scopes": [
+            "iks"
+          ],
+          "notes": [],
+          "subject": "feat(iks): open and in-progress tiles with figures and segmented progress (U5)"
+        }
+      ]
+    },
+    {
       "version": "1.7.25",
       "date": "2026-11-27",
       "scopes": [
