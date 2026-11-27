@@ -62,10 +62,13 @@
 
     const CAPACITY_LABELS = { REVIEWER: "Prüfer", DEPUTY: "Vertretung" };
 
-    function progressBar(decided, required) {
-        const pct = required ? Math.round((decided / required) * 100) : 0;
-        return `<span class="ctl-progress" role="img" aria-label="${decided} von ${required} entschieden">`
-            + `<span class="ctl-progress-bar" style="width:${pct}%"></span></span>`;
+    // Leiste wie im Kontrollfenster: entschieden, für mich gesperrt (eigene, ohne Entscheider), offen.
+    function progressBar(item) {
+        const bar = Model.barParts(item);
+        const segment = (count, cls) => count ? `<span class="ctl-seg ${cls}" style="flex-grow:${count}"></span>` : "";
+        const label = `${bar.decided} von ${bar.required} entschieden${bar.blocked ? `, ${bar.blocked} gesperrt` : ""}`;
+        return `<span class="ctl-bar" role="img" aria-label="${label}">`
+            + segment(bar.decided, "is-decided") + segment(bar.blocked, "is-blocked") + segment(bar.open, "is-open") + `</span>`;
     }
 
     // ---------- Kachel ----------
@@ -87,35 +90,54 @@
         return lines.join("");
     }
 
+    function figures(parts) {
+        return parts.map(part => `<span><strong>${part.count}</strong> ${escapeHtml(part.label)}</span>`).join("");
+    }
+
     // Erledigt: Befunde in der Mitte, darunter dezent wann und von wem.
     function doneBody(item) {
         const parts = Model.resultParts(item);
-        const result = parts.length
-            ? parts.map(part => `<span><strong>${part.count}</strong> ${escapeHtml(part.label)}</span>`).join("")
-            : `<span>Ohne Befund</span>`;
+        const result = parts.length ? figures(parts) : `<span>Ohne Befund</span>`;
         const at = Model.formatDay(Model.dayKey(item.completed?.at));
         return `<span class="ctl-card-result${parts.length ? "" : " is-clean"}">${result}</span>`
             + `<span class="ctl-card-meta"><span>Kontrolliert am ${escapeHtml(at)} von ${escapeHtml(Model.contributorsText(item.contributors))}</span></span>`;
     }
 
+    function cardBar(item) {
+        const progress = item.progress || {};
+        if (!progress.required) return "";
+        return `<span class="ctl-card-progress">${progressBar(item)}<span>${progress.decided} / ${progress.required}</span></span>`;
+    }
+
+    // Offen und In Bearbeitung: Kennzahlen wie beim erledigten Lauf, darunter Leiste, Hinweise und Fälligkeit.
+    // Die Prüferrolle steht nur, wenn sie nicht die eigene ist.
+    function openBody(item, stage) {
+        const parts = Model.openParts(item);
+        const result = parts.length ? figures(parts) : `<span>Wartet auf Liste</span>`;
+        const capacity = item.my_capacity === "DEPUTY" ? chip("Vertretung", "accent") : "";
+        const flags = capacity + Model.flags(item).map(flag => chip(flag.label, flag.tone)).join("");
+        const covered = escapeHtml(Model.coveredLabel(item.period));
+        const role = item.my_capacity === "REVIEWER" ? "" : ` · ${escapeHtml(item.reviewer_role?.name)}`;
+        return `<span class="ctl-card-sub">prüft ${covered}${role}</span>`
+            + `<span class="ctl-card-result is-live${parts.length ? "" : " is-clean"}">${result}</span>`
+            + cardBar(item)
+            + (flags ? `<span class="ctl-card-flags">${flags}</span>` : "")
+            + `<span class="ctl-card-meta">${cardMeta(item, stage)}</span>`;
+    }
+
+    function plannedBody(item) {
+        return `<span class="ctl-card-sub">prüft ${escapeHtml(Model.coveredLabel(item.period))} · ${escapeHtml(item.reviewer_role?.name)}</span>`;
+    }
+
     function renderCard(item) {
         const stage = Model.stageOf(item);
-        const progress = item.progress || {};
         const classes = ["ctl-card", `is-${stage}`];
         if (item.overdue) classes.push("is-overdue");
         if (!item.my_capacity) classes.push("is-foreign");
-        const capacity = item.my_capacity === "DEPUTY" ? chip("Vertretung", "accent") : "";
-        const covered = Model.coveredLabel(item.period);
-        const showProgress = (stage === "open" || stage === "progress") && progress.required > 0;
-        const flags = capacity + Model.flags(item).map(flag => chip(flag.label, flag.tone)).join("");
         const head = `<span class="ctl-card-head"><span class="ctl-card-kicker">${escapeHtml(Model.SUBJECT_LABELS[item.control_type])}</span>`
             + `${stage === "planned" ? "" : statusBadge(item)}</span>`
             + `<span class="ctl-card-title">${escapeHtml(item.subject?.name)}</span>`;
-        const body = stage === "done" ? doneBody(item) : `
-                <span class="ctl-card-sub">prüft ${escapeHtml(covered)} · ${escapeHtml(item.reviewer_role?.name)}</span>
-                ${showProgress ? `<span class="ctl-card-progress">${progressBar(progress.decided, progress.required)}<span>${progress.decided} / ${progress.required}</span></span>` : ""}
-                ${flags ? `<span class="ctl-card-flags">${flags}</span>` : ""}
-                ${stage === "planned" ? "" : `<span class="ctl-card-meta">${cardMeta(item, stage)}</span>`}`;
+        const body = stage === "done" ? doneBody(item) : stage === "planned" ? plannedBody(item) : openBody(item, stage);
         return `<article class="${classes.join(" ")}">
             <button type="button" class="ctl-card-main" data-open="${itemKey(item)}">
                 ${head}${body}
@@ -246,10 +268,10 @@
                 ["Abweichungen", progress.deviations ? String(progress.deviations) : "keine"],
             ]));
         }
-        const bar = `<div class="ctl-panel-progress">${progressBar(progress.decided, progress.required)}`
+        const bar = `<div class="ctl-panel-progress">${progressBar(run)}`
             + `<span>${progress.decided} von ${progress.required} entschieden</span></div>`;
         return block(title, bar + rows([
-            ["Befunde offen", progress.findings_open ? String(progress.findings_open) : null],
+            ["Befunde", progress.findings ? String(progress.findings) : null],
             ["Abweichungen", progress.deviations ? String(progress.deviations) : null],
             ["Eigene, gesperrt", progress.self_blocked ? String(progress.self_blocked) : null],
             ["Ohne Entscheider", progress.no_decider ? String(progress.no_decider) : null],

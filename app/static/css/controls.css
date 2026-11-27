@@ -318,20 +318,26 @@ html[data-theme="servodata"] {
     font-variant-numeric: tabular-nums;
 }
 
-.ctl-progress {
+/* Leiste wie im Kontrollfenster: entschieden grün, für mich gesperrt grau, offen als Spur. */
+.ctl-bar {
+    display: flex;
     flex: 1 1 auto;
+    gap: 2px;
     height: 6px;
     overflow: hidden;
     border-radius: 999px;
     background: var(--ui-surface-muted);
 }
 
-.ctl-progress-bar {
-    display: block;
-    height: 100%;
-    border-radius: inherit;
-    background: var(--ctr-orange);
+.ctl-seg {
+    flex: 0 1 0;
+    min-width: 3px;
+    background: var(--ui-surface-muted);
 }
+
+.ctl-seg.is-decided { background: var(--ui-green-text); }
+
+.ctl-seg.is-blocked { background: color-mix(in srgb, var(--ui-status-blocked-text) 55%, var(--ui-surface-card)); }
 
 .ctl-card-flags {
     display: flex;
@@ -383,6 +389,15 @@ html[data-theme="servodata"] {
 
 .ctl-card-result.is-clean {
     color: var(--ui-text-muted);
+}
+
+/* Offen und In Bearbeitung: Kennzahlen in einer Zeile, „offen“ vorn. */
+.ctl-card-result.is-live {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 0.1rem 0.75rem;
+    margin-block: 0.15rem 0;
+    padding-block: 0.25rem 0;
 }
 
 .ctl-status {

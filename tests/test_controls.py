@@ -30,7 +30,7 @@ CONTRACT_HEAD = {
     "status", "created_at", "due_at", "overdue", "progress",
 }
 WISH_HEAD = {"trigger_kind", "started_at", "contributors", "completed", "config_gap", "escalated_at"}
-PROGRESS = {"required", "decided", "findings_open", "self_blocked", "findings", "deviations", "no_decider"}
+PROGRESS = {"required", "decided", "self_blocked", "findings", "deviations", "no_decider"}
 
 
 class ControlsModelTests(unittest.TestCase):

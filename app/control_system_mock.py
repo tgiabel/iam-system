@@ -375,7 +375,6 @@ def _refresh_system(run: dict) -> None:
     run["required"] = len(required)
     run["decided"] = sum(1 for item in required if item["decision"])
     run["findings"] = sum(1 for item in units if item["finding_code"])
-    run["findings_open"] = sum(1 for item in required if item["finding_code"] and not item["decision"])
     run["deviations"] = sum(1 for item in units if item["decision"] and item["decision"]["value"] == "DEVIATION")
     run["kinds"] = dict(Counter(item["item_kind"] for item in positions))
     run["finding_counts"] = dict(Counter(item["finding_code"] for item in positions if item["finding_code"]))
@@ -676,7 +675,7 @@ def _visible(run: dict, persona: dict) -> bool:
 
 def _progress(run: dict, capacity: str | None, user_id: int) -> dict:
     return {
-        "required": run["required"], "decided": run["decided"], "findings_open": run["findings_open"],
+        "required": run["required"], "decided": run["decided"],
         "self_blocked": run["self_open"].get(user_id, 0) if capacity else 0,
         # Wunsch: Befunde und Abweichungen gesamt; Positionen, die gerade niemand entscheiden darf (3.6).
         "findings": run["findings"], "deviations": run["deviations"], "no_decider": run["no_decider"],

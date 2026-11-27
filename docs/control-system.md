@@ -118,19 +118,21 @@ Was in der Review zu prüfen ist:
 - **Erledigt** (ausgegraut, deckend): nur, was danach noch zählt. In der Mitte die Kennzahlen untereinander
   („3 Befunde“, „1 Abweichung“, kräftiger gesetzt) bzw. „Ohne Befund“, unten dezent „Kontrolliert am <Datum>
   von <Bearbeiter>“. Prüfzeitraum und Prüferrolle stehen nur im Panel.
-- **Offen und In Bearbeitung** (vorläufig, wird nach dem Kontrollfenster überarbeitet): „prüft <Zeitraum> ·
-  <Prüferrolle>“, Fortschritt (Balken und `entschieden / Pflicht`), Hinweise als Chips, unten die Fälligkeit
-  (überfällig rot, heute oder in ≤ 3 Tagen orange) und bei „In Bearbeitung“ „Seit <Datum> · <Bearbeiter>“.
+- **Offen und In Bearbeitung** (überarbeitet 26.11.2026): „prüft <Zeitraum>“, die Prüferrolle nur, wenn sie nicht die
+  eigene ist (Vertretung, Einsicht). Darunter die Kennzahlen in einer Zeile wie beim erledigten Lauf („7 offen“,
+  „2 Befunde“ aus `progress.findings`; Abweichungen nur im Panel), bei der Systemkontrolle vor dem Upload stattdessen
+  „Wartet auf Liste“. Dann die Leiste wie im Kontrollfenster (entschieden grün, für mich gesperrt grau aus
+  `self_blocked` + `no_decider`, offen als Spur) mit `entschieden / Pflicht`, Hinweise als Chips, unten die
+  Fälligkeit (überfällig rot, heute oder in ≤ 3 Tagen orange) und bei „In Bearbeitung“ „Seit <Datum> · <Bearbeiter>“.
+  Das Panel nutzt dieselbe Leiste.
 - Hinweise als Chips:
 
   | Chip | Bedeutung |
   |---|---|
   | Vertretung | Die Person wirkt als Vertretung mit (Prüfer ist der Normalfall und bekommt keinen Chip). |
   | Keine Prüfer | Die Prüferrolle hat keine Inhaber. |
-  | Wartet auf Liste | Upload der Systemkontrolle fehlt. |
   | n ohne Entscheider | Positionen, die niemand aus Prüferrolle und Vertretung entscheiden darf (`no_decider`). |
   | n eigene gesperrt | Positionen, die die Person selbst betreffen (E2). |
-  | n Befunde offen | Offene Positionen mit automatischem Befund. |
 
 - **Bevorstehend**: nur Art und Titel, gestrichelt, ohne Badge.
 - Fremde Läufe (Einsicht) flach ohne Schatten.
@@ -712,7 +714,6 @@ Stand davor.
   eigene Liste.
 - Prozesskontrolle: Ein Übertrag könnte die Bewertung aus dem Vorquartal zeigen („Vorquartal: weiter offen,
   Backlog erinnert“). Dafür bräuchte die Position einen Verweis auf die frühere Position.
-- Kacheln „Offen“ und „In Bearbeitung“ nach dem Kontrollfenster überarbeiten (U5).
 - Mitwirkung für mehrere Positionen in einer Anfrage (U18).
 
 ## Übergabe an Integration und SD-API (Stand 23.11.2026)

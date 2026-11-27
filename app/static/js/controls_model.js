@@ -156,12 +156,30 @@
         const progress = item.progress || {};
         const result = [];
         if (item.config_gap?.code === "control_role_without_holders") result.push({ label: "Keine Prüfer", tone: "error" });
-        if (item.status === "AWAITING_UPLOAD") result.push({ label: "Wartet auf Liste", tone: "primary" });
         if (item.status === "COMPLETED") return result;
         if (progress.no_decider) result.push({ label: `${progress.no_decider} ohne Entscheider`, tone: "error" });
         if (progress.self_blocked) result.push({ label: `${progress.self_blocked} eigene gesperrt`, tone: "neutral" });
-        if (progress.findings_open) result.push({ label: plural(progress.findings_open, "Befund offen", "Befunde offen"), tone: "warning" });
         return result;
+    }
+
+    // Kennzahlen offener Läufe wie beim erledigten: was noch offen ist und wie viele Befunde der Lauf hat
+    // (Abweichungen stehen im Panel).
+    // Ohne Liste (Systemkontrolle vor dem Upload) gibt es noch keine Positionen.
+    function openParts(item) {
+        if (item.status === "AWAITING_UPLOAD") return [];
+        const progress = item.progress || {};
+        const parts = [{ count: openFor(item), label: "offen" }];
+        if (progress.findings) parts.push({ count: progress.findings, label: progress.findings === 1 ? "Befund" : "Befunde" });
+        return parts;
+    }
+
+    // Leiste der Kachel: entschieden, für mich gesperrt (eigene, ohne Entscheider), offen.
+    function barParts(item) {
+        const progress = item.progress || {};
+        const required = progress.required || 0;
+        const decided = Math.min(progress.decided || 0, required);
+        const blocked = Math.min((progress.self_blocked || 0) + (progress.no_decider || 0), required - decided);
+        return { required, decided, blocked, open: required - decided - blocked };
     }
 
     function shortName(name) {
@@ -349,7 +367,7 @@
     return {
         TYPE_LABELS, SUBJECT_LABELS, TYPES, GRANULARITIES, QUICK_FILTERS,
         dayKey, formatDay, formatDateTime, bucketOf, bucketTitle, coveredLabel, anchorDay,
-        isPlanned, stageOf, statusOf, openFor, needsMe, dueInfo, flags, shortName, contributorsText, resultParts,
+        isPlanned, stageOf, statusOf, openFor, needsMe, dueInfo, flags, openParts, barParts, shortName, contributorsText, resultParts,
         normalizeView, quickCounts, buildSections, sectionSummaryText, blockerText,
     };
 }));

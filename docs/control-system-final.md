@@ -618,7 +618,9 @@ Damit nichts liegen bleibt, gilt diese Liste für die Integrationssession:
    Kontrollfenster (`.ctr-tl`) die Marken Frist und Stichtag, verspätete und spätere Einträge sowie die Mailzeile.
    Maßstab war das Aufgabenmodal. `.ctr-timeline` (Verlauf in den Details) hat ein eigenes Layout mit Datum links und
    bleibt.
-7. **Kacheln** „Offen“ und „In Bearbeitung“ überarbeiten (U5). Alle Felder liegen schon im Kopf.
+7. **Kacheln** „Offen“ und „In Bearbeitung“ – überarbeitet am 26.11.2026 (U5): Kennzahlen „offen“ und „Befunde“, Leiste
+   mit gesperrtem Anteil, Prüferrolle nur bei fremder Rolle. `progress.findings_open` gibt es im Contract nicht
+   (Plan 9.0 B1); Chip „Befunde offen“ und Panelzeile lasen es und blieben live leer, jetzt `findings`.
 8. **Deep Links** – erledigt am 24.11.2026: Userverwaltung `/users?user_id=&action=&role_id=` (Panel, dann Dialog
    mit vorgewählter Rolle; `note` entfällt nach K2, `role` ist dort schon der Listenfilter) und Aufgabenseite
    `/tasks?task=` (Aufgabenmodal). Gebaut und gelesen über `SofaContract` (`userLink`, `parseUserLink`, `taskLink`,

@@ -16,7 +16,7 @@ const run = (id, extra = {}) => ({
     created_at: "2026-10-01T00:05:12+02:00",
     due_at: "2026-12-02T00:05:12+01:00",
     overdue: false,
-    progress: { required: 10, decided: 0, findings_open: 0, self_blocked: 0, findings: 0, deviations: 0, no_decider: 0 },
+    progress: { required: 10, decided: 0, self_blocked: 0, findings: 0, deviations: 0, no_decider: 0 },
     contributors: [],
     ...extra,
 });
@@ -71,6 +71,15 @@ assert.equal(model.contributorsText([{ name: "Sabine Roth" }, { name: "Petra Lin
 assert.deepEqual(model.resultParts(run(7, { progress: { findings: 3, deviations: 1 } })),
     [{ count: 3, label: "Befunde" }, { count: 1, label: "Abweichung" }]);
 assert.deepEqual(model.resultParts(run(7, { progress: { findings: 0 } })), [], "ohne Befund");
+// Offene Kachel (U5): was offen ist und die Befunde des Laufs; ohne Liste keine Kennzahlen.
+assert.deepEqual(model.openParts(run(7, { progress: { required: 7, decided: 3, findings: 2, deviations: 1 } })),
+    [{ count: 4, label: "offen" }, { count: 2, label: "Befunde" }]);
+assert.deepEqual(model.openParts(run(7, { progress: { required: 1, decided: 0, findings: 0, deviations: 0 } })), [{ count: 1, label: "offen" }]);
+assert.deepEqual(model.openParts(run(7, { control_type: "SYSTEM", status: "AWAITING_UPLOAD", progress: { required: 0, decided: 0 } })), []);
+assert.deepEqual(model.barParts(run(7, { progress: { required: 7, decided: 3, self_blocked: 1, no_decider: 1 } })),
+    { required: 7, decided: 3, blocked: 2, open: 2 });
+assert.deepEqual(model.barParts(run(7, { progress: { required: 2, decided: 1, self_blocked: 3 } })),
+    { required: 2, decided: 1, blocked: 1, open: 0 }, "gesperrt nie mehr als offen");
 assert.equal(model.blockerText({ code: "items_open", count: 1 }), "1 Pflichtposition offen");
 assert.equal(model.blockerText({ code: "no_decider", count: 2 }), "2 Positionen ohne Entscheider");
 
