@@ -41,7 +41,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     function applyPresetRole() {
         const role = presetRoleId ? roleById.get(presetRoleId) : null;
-        const facet = { PRIMARY: "primary", SECONDARY: "secondary", SKILL: "skill" }[role?.role_type];
+        const facet = { TEMPLATE: "primary", PRIMARY: "primary", SECONDARY: "secondary", SKILL: "skill" }[role?.role_type];
         if (facet) {
             view.facets[facet].set(String(role.role_id), "include");
         }
@@ -55,7 +55,14 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     const FACETS = [
-        { key: "primary", title: "Funktion", options: () => roleOptions("PRIMARY") },
+        // Templates über den Hauptrollen, je mit eigenem Zwischenlabel.
+        {
+            key: "primary", title: "Funktion",
+            options: () => [
+                ...roleOptions("TEMPLATE").map(option => ({ ...option, section: "Templates" })),
+                ...roleOptions("PRIMARY").map(option => ({ ...option, section: "Hauptrollen" }))
+            ]
+        },
         { key: "secondary", title: "Nebenrolle", options: () => roleOptions("SECONDARY") },
         { key: "skill", title: "Skill", options: () => roleOptions("SKILL") },
         {
@@ -79,6 +86,17 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     // ---------- Ableitungen je User ----------
+
+    // Die Rolle und alle Vorfahren: Ein Filter auf eine Rolle trifft auch, wer eine erbende Rolle hat.
+    function withAncestors(roleId) {
+        const ids = [];
+        let current = roleById.get(String(roleId ?? ""));
+        while (current && !ids.includes(String(current.role_id))) {
+            ids.push(String(current.role_id));
+            current = roleById.get(String(current.parent_role_id ?? ""));
+        }
+        return ids.length ? ids : [String(roleId ?? "")];
+    }
 
     const statusesOf = user => Array.isArray(user.derived_statuses) ? user.derived_statuses : [];
     const processesOf = user => [...new Set(statusesOf(user).map(status => String(status.process_type || "").toLowerCase()))];
@@ -166,8 +184,8 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     function matchesFacets(user) {
-        const roleIds = secondaryOf(user).map(role => String(role.role_id));
-        return L.matchesFacet(view.facets.primary, [String(user.primary_role?.role_id ?? "")])
+        const roleIds = secondaryOf(user).flatMap(role => withAncestors(role.role_id));
+        return L.matchesFacet(view.facets.primary, withAncestors(user.primary_role?.role_id))
             && L.matchesFacet(view.facets.secondary, roleIds)
             && L.matchesFacet(view.facets.skill, roleIds)
             && L.matchesFacet(view.facets.process, processesOf(user));
@@ -334,7 +352,8 @@ document.addEventListener("DOMContentLoaded", () => {
                 ${FACETS.map(facet => `
                     <div class="ui-pop-group" role="group" aria-label="${escapeHtml(facet.title)}">
                         <span class="ui-pop-group-title">${escapeHtml(facet.title)}</span>
-                        ${facet.options().map(option => `
+                        ${facet.options().map((option, index, list) => `
+                            ${option.section && option.section !== list[index - 1]?.section ? `<span class="ui-pop-group-sub">${escapeHtml(option.section)}</span>` : ""}
                             <button type="button" class="ui-pop-option" data-facet="${facet.key}" data-value="${escapeHtml(option.value)}"${view.facets[facet.key].has(option.value) ? ` data-state="${view.facets[facet.key].get(option.value)}"` : ""}>${escapeHtml(option.label)}</button>
                         `).join("")}
                     </div>

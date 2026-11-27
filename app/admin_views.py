@@ -41,7 +41,7 @@ def _list(value) -> list:
 _USER_FIELDS = ("user_id", "pnr", "racf", "xde", "first_name", "last_name", "is_active", "entry_date", "exit_date")
 _STATUS_FIELDS = ("process_type", "label", "is_overdue", "reference_date", "role_name",
                   "source_role_name", "target_role_name")
-_ROLE_FIELDS = ("role_id", "name", "role_type", "role_status")
+_ROLE_FIELDS = ("role_id", "name", "role_type", "role_status", "parent_role_id")
 
 
 def _user_row(user: dict) -> dict:

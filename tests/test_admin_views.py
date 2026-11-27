@@ -86,10 +86,11 @@ class AdminViewsTest(unittest.TestCase):
         # Der Inaktiv-Eintrag ist kein Prozess und entfällt.
         self.assertEqual(data["users"][1]["derived_statuses"], [])
         self.assertFalse(data["users"][1]["is_active"])
-        # Rollen nur mit ID, Name, Typ und Status, auch die inaktiven.
+        # Rollen nur mit ID, Name, Typ, Status und Elternrolle (Filter mit Vererbung), auch die inaktiven.
         self.assertEqual(data["roles"][-1], {"role_id": 40, "name": "Arbeitsgruppe Alt", "role_type": "SECONDARY",
-                                             "role_status": "INACTIVE"})
-        self.assertEqual({tuple(role) for role in data["roles"]}, {("role_id", "name", "role_type", "role_status")})
+                                             "role_status": "INACTIVE", "parent_role_id": None})
+        self.assertEqual({tuple(role) for role in data["roles"]},
+                         {("role_id", "name", "role_type", "role_status", "parent_role_id")})
 
     def test_users_come_from_one_call(self):
         sign_in(self, self.client, "SOFA-PAGE-USER")

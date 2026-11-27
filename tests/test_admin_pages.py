@@ -125,7 +125,10 @@ class DeepLinkTest(unittest.TestCase):
         actions = source("app/static/js/user_actions.js")
         # ?role=<id> setzt die Rolle nach dem Laden als Filter nach ihrem Typ.
         self.assertIn('let presetRoleId = params.get("role");', page)
-        self.assertIn('{ PRIMARY: "primary", SECONDARY: "secondary", SKILL: "skill" }[role?.role_type]', page)
+        self.assertIn('{ TEMPLATE: "primary", PRIMARY: "primary", SECONDARY: "secondary", SKILL: "skill" }[role?.role_type]', page)
+        # Rollenfilter mit Vererbung: Die Rolle eines Users zählt samt allen Vorfahren.
+        self.assertIn("L.matchesFacet(view.facets.primary, withAncestors(user.primary_role?.role_id))", page)
+        self.assertIn("secondaryOf(user).flatMap(role => withAncestors(role.role_id))", page)
         self.assertIn("applyPresetRole();", page[page.index("function setData"):])
         # ?user_id=<id> öffnet das Panel, &action=&role_id= danach den Dialog (Kontrollsystem 8.8); das übernimmt
         # user_actions.js beim init.

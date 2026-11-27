@@ -13,6 +13,7 @@ document.addEventListener("DOMContentLoaded", () => {
     // Erlaubte Typen der Elternrolle. Die SD-API prüft das (noch) nicht, nur Selbstbezug, Existenz und Zyklen.
     const PARENT_TYPES = { PRIMARY: ["TEMPLATE", "PRIMARY"], TEMPLATE: ["TEMPLATE"], SECONDARY: ["SECONDARY"], SKILL: [] };
     const TYPE_LABELS = { PRIMARY: "Hauptrolle", TEMPLATE: "Template", SECONDARY: "Nebenrolle", SKILL: "Skill" };
+    const PARENT_GROUPS = { TEMPLATE: "Templates", PRIMARY: "Hauptrollen", SECONDARY: "Nebenrollen", SKILL: "Skills" };
     const QUICK = {
         noUsers: { label: "ohne User", test: role => role.role_type !== "TEMPLATE" && !users(role).length },
         noResources: { label: "ohne Ressourcen", test: role => !resources(role).length }
@@ -423,11 +424,13 @@ document.addEventListener("DOMContentLoaded", () => {
         const allowed = PARENT_TYPES[typeSelect.value] || [];
         parentField.hidden = !allowed.length;
         const candidates = data.roles.filter(role => allowed.includes(role.role_type));
-        // Bei Hauptrollen stehen Templates und Hauptrollen zur Wahl; dann steht der Typ hinter dem Namen.
-        const label = role => allowed.length > 1 ? `${role.name} · ${TYPE_LABELS[role.role_type]}` : role.name;
-        parentSelect.innerHTML = '<option value="">Keine</option>' + candidates
-            .filter(role => !isInactive(role)).sort(byName)
-            .map(role => `<option value="${escapeHtml(role.role_id)}">${escapeHtml(label(role))}</option>`).join("");
+        const option = role => `<option value="${escapeHtml(role.role_id)}">${escapeHtml(role.name)}</option>`;
+        // Bei Hauptrollen stehen Templates und Hauptrollen zur Wahl, je unter eigenem Gruppenlabel.
+        const groups = allowed.map(type => [type, candidates.filter(role => role.role_type === type && !isInactive(role)).sort(byName)])
+            .filter(([, roles]) => roles.length);
+        parentSelect.innerHTML = '<option value="">Keine</option>' + (groups.length > 1
+            ? groups.map(([type, roles]) => `<optgroup label="${escapeHtml(PARENT_GROUPS[type])}">${roles.map(option).join("")}</optgroup>`).join("")
+            : groups.flatMap(([, roles]) => roles.map(option)).join(""));
         parentSelect.value = candidates.some(role => String(role.role_id) === String(parent)) ? String(parent) : "";
     }
 
@@ -520,10 +523,8 @@ document.addEventListener("DOMContentLoaded", () => {
     // ---------- Zeilenmenü ----------
 
     function menuItems(role) {
-        const items = [{ id: "details", label: "Details öffnen" }];
-        if (role.role_type !== "TEMPLATE") {
-            items.push({ id: "users", label: "User anzeigen" });
-        }
+        // Userverwaltung filtert mit Vererbung; bei Templates also alle User der Funktionen darunter.
+        const items = [{ id: "details", label: "Details öffnen" }, { id: "users", label: "User anzeigen" }];
         if (role.role_type === "TEMPLATE") {
             items.push({ separator: true }, { id: "new-primary", label: "Hauptrolle darunter anlegen" }, { id: "new-template", label: "Template darunter anlegen" });
         } else if (!isInactive(role) && role.role_type === "PRIMARY") {

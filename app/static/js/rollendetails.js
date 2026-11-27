@@ -10,6 +10,7 @@
     const ROLE_TYPES = { PRIMARY: "Hauptrolle", SECONDARY: "Nebenrolle", SKILL: "Skill", TEMPLATE: "Template" };
     // Erlaubte Typen der Elternrolle (wie Rollenmanagement). Die SD-API prüft nur Selbstbezug, Existenz und Zyklen.
     const PARENT_TYPES = { PRIMARY: ["TEMPLATE", "PRIMARY"], TEMPLATE: ["TEMPLATE"], SECONDARY: ["SECONDARY"], SKILL: [] };
+    const PARENT_GROUPS = { TEMPLATE: "Templates", PRIMARY: "Hauptrollen", SECONDARY: "Nebenrollen", SKILL: "Skills" };
 
     const state = {
         roleId: null,
@@ -439,10 +440,14 @@
         const candidates = state.roles.filter(r => !excluded.has(String(r.role_id))
             && (allowed.includes(r.role_type) || keep(r.role_id)));
         const value = candidates.some(r => String(r.role_id) === String(selected)) ? String(selected) : "";
-        $("edit-parent").innerHTML = `<option value="">Keine</option>` + candidates
-            .sort((a, b) => D.compareText(a.name, b.name))
-            .map(r => `<option value="${esc(r.role_id)}" ${String(r.role_id) === value ? "selected" : ""}>${esc(r.name)} · ${esc(ROLE_TYPES[r.role_type] || r.role_type)}</option>`)
-            .join("");
+        const option = r => `<option value="${esc(r.role_id)}" ${String(r.role_id) === value ? "selected" : ""}>${esc(r.name)}</option>`;
+        // Mehrere Typen (Hauptrolle: Templates und Hauptrollen) je unter eigenem Gruppenlabel.
+        const groups = Object.keys(PARENT_GROUPS)
+            .map(t => [t, candidates.filter(r => r.role_type === t).sort((a, b) => D.compareText(a.name, b.name))])
+            .filter(([, list]) => list.length);
+        $("edit-parent").innerHTML = `<option value="">Keine</option>` + (groups.length > 1
+            ? groups.map(([t, list]) => `<optgroup label="${esc(PARENT_GROUPS[t])}">${list.map(option).join("")}</optgroup>`).join("")
+            : groups.flatMap(([, list]) => list.map(option)).join(""));
         $("edit-parent-field").hidden = !allowed.length && !value;
     }
 
