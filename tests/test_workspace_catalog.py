@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 
 from app.authz import AuthorizationContext, build_authorization_context
 from app.main import app
+from app.routes.pages import LEGACY_REPORT_SLUGS
 from app.workspace_catalog import CATALOG, visible_items
 
 def authz(*permissions, user_id=42):
@@ -131,8 +132,9 @@ class LegacyPathTests(unittest.TestCase):
         self.assertEqual(self.location('/tools'), '/workspace')
 
     def test_old_report_paths_redirect_with_query(self):
+        # Nur Berichte, die es schon vor /reports gab; neue Berichte haben keinen alten Pfad.
         for item in CATALOG:
-            if item.kind != 'report':
+            if item.kind != 'report' or item.href.rsplit('/', 1)[-1] not in LEGACY_REPORT_SLUGS:
                 continue
             with self.subTest(item=item.id):
                 old = item.href.replace('/reports/', '/tools/', 1)

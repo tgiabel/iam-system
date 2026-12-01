@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+
+{% set page_title = "Schichtplan" %}
+{% block body_class %}app-fixed app-fixed-flush app-fixed-until-900{% endblock %}
+
+{% block favicon %}/static/img/process.png{% endblock %}
+
+{% block css %}
+<link rel="stylesheet" href="/static/css/schichtplan.css?v={{ static_v }}">
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/reports/schichtplan_model.js?v={{ static_v }}"></script>
+<script src="/static/js/reports/schichtplan.js?v={{ static_v }}"></script>
+{% endblock %}
+
+{% block content %}
+<div class="ui-list-page sp-page" id="spPage">
+    <header class="ui-page-toolbar">
+        <h1 class="ui-page-title">Schichtplan</h1>
+        <input type="search" id="spSearch" class="ui-input ui-page-search" placeholder="Name, PNR, WFM-ID"
+               aria-label="Personen suchen" autocomplete="off">
+        <div class="sp-week-nav" role="group" aria-label="Woche wählen">
+            <button type="button" id="spPrev" class="sp-nav-btn" aria-label="Vorherige Woche" title="Vorherige Woche" disabled>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+            </button>
+            <span id="spWeekLabel" class="sp-week-label" aria-live="polite">–</span>
+            <button type="button" id="spNext" class="sp-nav-btn" aria-label="Nächste Woche" title="Nächste Woche" disabled>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+            </button>
+            <button type="button" id="spCurrent" class="ui-tool-btn" hidden>Aktuelle Woche</button>
+        </div>
+        <div class="ui-toolbar-end">
+            <span class="ui-toolbar-count" id="spCount" aria-live="polite"></span>
+        </div>
+    </header>
+
+    <div class="sp-meta">
+        <p class="sp-stand" id="spStand"></p>
+        <div class="sp-chips" id="spWarnings" role="list" aria-label="Hinweise zum Abruf"></div>
+        <div class="sp-chips" id="spFilters" role="group" aria-label="Personenfilter" hidden></div>
+        <div class="sp-chips" id="spPins" hidden>
+            <span id="spPinCount"></span>
+            <button type="button" class="ui-link-btn" id="spUnpinAll">Alle lösen</button>
+        </div>
+    </div>
+
+    <div class="ui-empty-state sp-state" id="spState" role="status">Schichtplan wird geladen …</div>
+
+    <section class="ui-table-card ui-list-card sp-card" id="spCard" hidden>
+        <div class="table-wrapper">
+            <table class="sp-week">
+                <caption class="ui-visually-hidden" id="spCaption"></caption>
+                <thead id="spHead"></thead>
+                <tbody id="spBody"></tbody>
+            </table>
+        </div>
+    </section>
+</div>
+{% endblock %}

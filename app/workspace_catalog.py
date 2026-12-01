@@ -100,6 +100,12 @@ CATALOG: tuple[WorkspaceItem, ...] = (
         copy="Client-Anmeldungen auswerten und Parallelzugriffe prüfen.",
         permission="SOFA-RPRT-LL",
     ),
+    WorkspaceItem(
+        id="schichtplan", kind="report", href="/reports/schichtplan", icon="process.png",
+        title="Schichtplan",
+        copy="Freigegebene Dienste und Tätigkeiten je Person und Woche.",
+        permission="SOFA-RPRT-SCHICHTPLAN",
+    ),
 )
 
 

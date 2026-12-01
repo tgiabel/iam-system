@@ -1,0 +1,330 @@
+/* Schichtplan: Wochenraster mit mehrzeiligen Tageszellen. Seitenrahmen, Werkzeugleiste, Chips, Filtermarken und
+   Table-Card kommen aus ui.css; hier steht nur, was dieser Bericht braucht (Präfix sp-). */
+
+.sp-page p {
+    margin: 0;
+    font-size: inherit;
+    color: inherit;
+}
+
+/* ---------- Werkzeugleiste ---------- */
+
+.sp-week-nav {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.sp-nav-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.2rem;
+    height: 2.2rem;
+    padding: 0;
+    border: 1px solid var(--ui-border);
+    border-radius: 999px;
+    background: var(--ui-surface-card);
+    color: var(--ui-text-strong);
+    cursor: pointer;
+}
+
+.sp-nav-btn:hover:not(:disabled) {
+    background: var(--ui-surface-soft);
+}
+
+.sp-nav-btn:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
+.sp-nav-btn:focus-visible,
+.sp-pin:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+}
+
+.sp-nav-btn svg {
+    width: 1.05rem;
+    height: 1.05rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.sp-week-label {
+    min-width: 13.5rem;
+    color: var(--ui-text-strong);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+    white-space: nowrap;
+}
+
+/* ---------- Datenstand, Hinweise, Filter, Pins ---------- */
+
+.sp-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem 1rem;
+    padding-inline: 0.4rem;
+    min-height: 2rem;
+}
+
+.sp-stand {
+    color: var(--ui-text-muted);
+    font-size: 0.88rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.sp-sep {
+    margin-inline: 0.45rem;
+}
+
+.sp-stale {
+    color: var(--ui-orange-text);
+}
+
+.sp-expired {
+    color: var(--ui-red-text);
+}
+
+.sp-chips {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.85rem;
+}
+
+.sp-chips:empty {
+    display: none;
+}
+
+#spPins {
+    margin-left: auto;
+    color: var(--ui-text-muted);
+    font-weight: 600;
+}
+
+/* ---------- Zustände ---------- */
+
+.sp-state {
+    flex-direction: column;
+    gap: 0.75rem;
+    background: var(--ui-surface-card);
+}
+
+.sp-state.is-error {
+    border-color: color-mix(in srgb, var(--ui-red-text) 40%, transparent);
+}
+
+/* ---------- Wochenraster ---------- */
+
+.sp-week {
+    table-layout: fixed;
+    min-width: 72rem;
+}
+
+.ui-table-card .sp-week thead th {
+    padding: 0.6rem 0.75rem;
+    letter-spacing: 0.04em;
+    vertical-align: bottom;
+}
+
+.sp-person-col {
+    width: 15rem;
+}
+
+.sp-day-name,
+.sp-day-note {
+    display: block;
+}
+
+.sp-day-note {
+    margin-top: 0.1rem;
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    text-transform: none;
+    opacity: 0.85;
+}
+
+.ui-table-card .sp-week thead th.is-past,
+.ui-table-card .sp-week thead th.is-unreleased {
+    color: color-mix(in srgb, var(--text-inverse) 60%, transparent);
+}
+
+.ui-table-card .sp-week thead th.is-today .sp-day-name {
+    text-decoration: underline 2px;
+    text-underline-offset: 0.3em;
+}
+
+/* Namensspalte bleibt beim seitlichen Scrollen stehen. */
+.sp-week .sp-person-col {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+}
+
+.ui-table-card .sp-week thead th.sp-person-col {
+    z-index: 3;
+}
+
+.sp-week tbody th {
+    display: table-cell;
+    padding: 0.55rem 0.75rem;
+    border-bottom: 1px solid var(--ui-border);
+    border-right: 1px solid var(--ui-border);
+    background: var(--ui-surface-card);
+    text-align: left;
+    vertical-align: top;
+    font-weight: 400;
+}
+
+.sp-week tbody th > .sp-pin {
+    float: left;
+    margin: 0.05rem 0.5rem 0 0;
+}
+
+.sp-person {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.sp-person-name {
+    color: var(--ui-text-strong);
+    font-weight: 700;
+}
+
+.sp-person-ids {
+    color: var(--ui-text-muted);
+    font-size: 0.8rem !important;
+    font-variant-numeric: tabular-nums;
+}
+
+.ui-table-card .sp-week tbody td {
+    padding: 0.45rem 0.55rem;
+    border-right: 1px solid color-mix(in srgb, var(--ui-border) 60%, transparent);
+    vertical-align: top;
+    font-size: 0.86rem;
+}
+
+.ui-table-card .sp-week tbody tr:hover,
+.ui-table-card .sp-week tbody tr:hover th {
+    background: var(--ui-surface-card);
+}
+
+/* Vergangene und nicht freigegebene Tage: nicht angeboten, schraffiert; Überhänge bleiben gedämpft lesbar. */
+.ui-table-card .sp-week tbody td.is-past,
+.ui-table-card .sp-week tbody td.is-unreleased {
+    background: repeating-linear-gradient(-45deg, var(--ui-surface-muted) 0 6px, transparent 6px 12px);
+}
+
+.sp-cell.is-past .sp-shift,
+.sp-cell.is-unreleased .sp-shift {
+    opacity: 0.6;
+}
+
+.sp-nothing {
+    color: var(--ui-text-muted);
+    font-size: 0.8rem !important;
+}
+
+/* Gepinnte Personen: dezente Fläche, Trennlinie unter der letzten. */
+.sp-week tbody tr.is-pinned th,
+.sp-week tbody tr.is-pinned td.is-open {
+    background: var(--ui-surface-soft);
+}
+
+.ui-table-card .sp-week tbody tr.is-last-pinned > * {
+    border-bottom: 2px solid var(--ui-border-strong);
+}
+
+.sp-pin {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.7rem;
+    height: 1.7rem;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    background: none;
+    color: var(--ui-text-muted);
+    cursor: pointer;
+}
+
+.sp-pin:hover {
+    border-color: var(--ui-border);
+    color: var(--ui-text-strong);
+}
+
+.sp-pin[aria-pressed="true"] {
+    background: var(--color-primary);
+    color: var(--ui-surface-card);
+}
+
+.sp-pin svg {
+    width: 0.95rem;
+    height: 0.95rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+/* Ein Dienst(teil) je Kasten: Linie links, darin je Tätigkeitsblock eine Zeile. */
+.sp-shift {
+    padding: 0.1rem 0 0.1rem 0.5rem;
+    border-left: 2px solid var(--ui-border-strong);
+}
+
+.sp-shift + .sp-shift {
+    margin-top: 0.45rem;
+}
+
+.sp-blocks {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+/* Label neben der Zeit; reicht der Platz nicht, rutscht es ganz darunter statt mitten im Wort zu brechen. */
+.sp-blocks li {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 0.45rem;
+    line-height: 1.4;
+}
+
+.sp-time {
+    flex: none;
+    color: var(--ui-text-strong);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.sp-label {
+    flex: 1 1 0;
+    min-width: min(min-content, 100%);
+    overflow-wrap: break-word; /* anywhere würde min-content verkleinern */
+}
+
+.sp-context {
+    color: var(--ui-text-muted) !important;
+    font-size: 0.76rem !important;
+    line-height: 1.35;
+}
+
+.sp-arrow {
+    margin-right: 0.25rem;
+    font-weight: 700;
+}

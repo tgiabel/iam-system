@@ -439,6 +439,16 @@ async def token_deletion_report_tool(
     )
 
 
+@router.get("/reports/schichtplan", response_class=HTMLResponse)
+async def schichtplan_report(
+    request: Request, authz=Depends(require_permission("SOFA-RPRT-SCHICHTPLAN", redirect_to="/workspace"))
+):
+    return templates.TemplateResponse(
+        "reports/schichtplan.html",
+        _build_template_context(request, user=authz.raw_user, authz=authz),
+    )
+
+
 @router.get("/reports/logon-log", response_class=HTMLResponse)
 async def logon_log_tool(request: Request, authz=Depends(require_permission("SOFA-RPRT-LL", redirect_to="/workspace"))):
     return templates.TemplateResponse(

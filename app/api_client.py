@@ -200,6 +200,10 @@ class APIClient:
             headers={"X-User-Id": str(actor_id)},
         )
 
+    # Schichtplan: Person allein aus der Sitzung; SD-API prueft SOFA-RPRT-SCHICHTPLAN selbst.
+    async def schichtplan_request(self, *, params: list[tuple[str, str]] | None = None) -> httpx.Response:
+        return await self._request("GET", REPORTING_BASE_URL, "/schichtplan", params=params, timeout=30)
+
     # Zeitkorrektur: Die SD-API kennt den Bearbeiter nur aus X-User-Id und prueft
     # SOFA-TOOL-ZK ein zweites Mal. Fehlerantworten reicht der Proxy unveraendert durch.
     async def time_corrections_request(
