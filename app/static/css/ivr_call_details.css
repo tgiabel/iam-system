@@ -489,6 +489,10 @@
     font-weight: 900;
 }
 
+.ivr-call-details-table .ivr-call-sections-cell {
+    text-align: center;
+}
+
 /* Flache Punktreihe in der Spalte „Abschnitte“. Farbe = verbunden / nicht verbunden je
    Abschnitt; „!“ zusätzlich, damit der Unterschied nicht nur an der Farbe hängt. */
 .ivr-call-dots {

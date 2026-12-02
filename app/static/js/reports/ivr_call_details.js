@@ -660,7 +660,7 @@ function renderTable(calls, startIndex) {
                     ${resultBadge(call.finalResult, call.isConnected)}
                     ${terminationLine(call.finalTerminationDirection)}
                 </td>
-                <td>
+                <td class="ivr-call-sections-cell">
                     <span class="ivr-call-primary">${escapeHtml(formatPlainValue(call.sectionCount))}</span>
                     ${renderSectionDots(call)}
                 </td>

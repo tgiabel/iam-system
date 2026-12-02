@@ -154,6 +154,9 @@ class TestIvrCallDetailsFrontendContract(unittest.TestCase):
         self.assertIn('class="ivr-call-section-rail ${section.isConnected', self.script)
         self.assertIn("const IVR_CALL_MAX_VISIBLE_DOTS = 6", self.script)
         self.assertIn("Ergebnis letzter Abschnitt", self.template)
+        self.assertIn('class="ivr-call-sections-cell"', self.script)
+        self.assertIn('class="ivr-call-sections-cell"', self.template)
+        self.assertIn(".ivr-call-details-table .ivr-call-sections-cell", self.stylesheet)
         for selector in (
             ".ivr-call-dot.is-connected", ".ivr-call-dot.is-issue", ".ivr-call-dot.is-hidden-count",
             ".ivr-call-dot-line.is-dotted", ".ivr-call-section-rail.is-connected",
