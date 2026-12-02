@@ -114,8 +114,36 @@ function formatDuration(value) {
     return `${seconds} Sek.`;
 }
 
+function formatTimeOfDay(value) {
+    if (!value) {
+        return null;
+    }
+    const match = /T(\d{2}:\d{2}:\d{2})/.exec(String(value));
+    return match ? match[1] : String(value);
+}
+
 function isConnectedResult(value) {
     return normalizeValue(value) === "verbunden";
+}
+
+function resolveConnected(rawFlag, fallback) {
+    return typeof rawFlag === "boolean" ? rawFlag : fallback;
+}
+
+function optionalText(value) {
+    if (value === null || value === undefined) {
+        return null;
+    }
+    const text = String(value).trim();
+    return text || null;
+}
+
+function optionalNumber(value) {
+    if (value === null || value === undefined || value === "") {
+        return null;
+    }
+    const number = Number(value);
+    return Number.isFinite(number) ? number : null;
 }
 
 function normalizeSection(rawSection, index) {
@@ -125,7 +153,13 @@ function normalizeSection(rawSection, index) {
         target: raw.target ?? null,
         targetLabel: raw.target_label ?? null,
         result: raw.result ?? null,
+        isConnected: resolveConnected(raw.is_connected, isConnectedResult(raw.result)),
         durationSeconds: Math.max(0, toFiniteNumber(raw.duration_seconds, 0)),
+        startedAt: optionalText(raw.started_at),
+        routingDurationSeconds: optionalNumber(raw.routing_duration_seconds),
+        serviceStatus: optionalText(raw.service_status),
+        sipStatusCode: optionalNumber(raw.sip_status_code),
+        terminationDirection: optionalText(raw.termination_direction),
     };
 }
 
@@ -135,6 +169,7 @@ function normalizeCall(rawCall, index = 0) {
         .map(normalizeSection)
         .sort((left, right) => left.sequence - right.sequence);
     const finalSection = sections.length ? sections[sections.length - 1] : null;
+    const finalResult = finalSection ? finalSection.result : (raw.final_result ?? null);
     const callId = raw.call_id ?? null;
     const sectionCount = sections.length || Math.max(0, toFiniteNumber(raw.section_count, 0));
     const totalDurationSeconds = sections.length
@@ -147,9 +182,15 @@ function normalizeCall(rawCall, index = 0) {
         serviceNumber: raw.service_number ?? null,
         callingPartyNumber: raw.calling_party_number ?? null,
         origin: raw.origin ?? null,
+        originArea: optionalText(raw.origin_area),
         finalTarget: finalSection ? finalSection.target : (raw.final_target ?? null),
         finalTargetLabel: finalSection ? finalSection.targetLabel : (raw.final_target_label ?? null),
-        finalResult: finalSection ? finalSection.result : (raw.final_result ?? null),
+        finalResult,
+        isConnected: resolveConnected(
+            raw.is_connected,
+            finalSection ? finalSection.isConnected : isConnectedResult(finalResult),
+        ),
+        finalTerminationDirection: finalSection ? finalSection.terminationDirection : null,
         sectionCount,
         totalDurationSeconds,
         sections,
@@ -158,10 +199,18 @@ function normalizeCall(rawCall, index = 0) {
         normalized.callId,
         normalized.callingPartyNumber,
         normalized.origin,
+        normalized.originArea,
         normalized.finalTarget,
         normalized.finalTargetLabel,
         normalized.finalResult,
-        ...sections.flatMap(section => [section.target, section.targetLabel, section.result]),
+        ...sections.flatMap(section => [
+            section.target,
+            section.targetLabel,
+            section.result,
+            section.serviceStatus,
+            section.sipStatusCode,
+            section.terminationDirection,
+        ]),
     ].filter(value => value !== null && value !== undefined).join(" \u241f "));
     return normalized;
 }
@@ -181,7 +230,7 @@ function getFilteredSortedCalls() {
     return ivrCallState.allCalls
         .filter(call => callMatchesSearch(call, ivrCallState.searchTerm))
         .filter(call => !ivrCallState.serviceNumber || String(call.serviceNumber ?? "") === ivrCallState.serviceNumber)
-        .filter(call => !ivrCallState.issuesOnly || !isConnectedResult(call.finalResult))
+        .filter(call => !ivrCallState.issuesOnly || !call.isConnected)
         .sort((left, right) => {
             const timeComparison = String(left.startedAt ?? "").localeCompare(String(right.startedAt ?? ""));
             if (timeComparison) {
@@ -223,10 +272,16 @@ function aggregateCallDurationKpis(calls) {
     calls.forEach(call => {
         const durationSeconds = Math.max(0, toFiniteNumber(call.totalDurationSeconds, 0));
         totalDurationSeconds += durationSeconds;
-        if (!isConnectedResult(call.finalResult)) {
+        if (!call.isConnected) {
             const resultLabel = getKpiResultLabel(call);
-            const resultKey = normalizeValue(resultLabel) || "ohne-ergebnis";
-            const result = restByResult.get(resultKey) || { label: resultLabel, durationSeconds: 0, callCount: 0 };
+            const targetLabel = getKpiTargetLabel(call);
+            const resultKey = `${normalizeValue(resultLabel)}\u0000${normalizeValue(targetLabel)}`;
+            const result = restByResult.get(resultKey) || {
+                label: resultLabel,
+                secondaryLabel: targetLabel,
+                durationSeconds: 0,
+                callCount: 0,
+            };
             result.durationSeconds += durationSeconds;
             result.callCount += 1;
             restByResult.set(resultKey, result);
@@ -282,7 +337,9 @@ function aggregateCallDurationKpis(calls) {
             durationSeconds: restDurationSeconds,
             callCount: restCallCount,
             results: Array.from(restByResult.values())
-                .sort((left, right) => right.durationSeconds - left.durationSeconds || left.label.localeCompare(right.label, "de")),
+                .sort((left, right) => right.durationSeconds - left.durationSeconds
+                    || left.label.localeCompare(right.label, "de")
+                    || left.secondaryLabel.localeCompare(right.secondaryLabel, "de")),
         },
     };
 }
@@ -305,7 +362,7 @@ function renderKpiDetails(kpis) {
             items: target.detailItems,
         }
         : activeKey === kpis.rest.key
-            ? { title: "Restpositionen", itemLabel: "Finales Ergebnis", items: kpis.rest.results }
+            ? { title: "Restpositionen", itemLabel: "Finales Ergebnis / Finales Ziel", items: kpis.rest.results }
             : null;
     if (!detail) {
         ivrCallState.expandedKpiKey = null;
@@ -407,8 +464,7 @@ function resetKpiDetails() {
     ivrCallState.expandedKpiKey = null;
 }
 
-function resultBadge(value) {
-    const connected = isConnectedResult(value);
+function resultBadge(value, connected) {
     const label = formatPlainValue(value);
     return `
         <span class="ivr-call-result ${connected ? "is-connected" : "is-issue"}">
@@ -423,6 +479,26 @@ function targetContent(target, label) {
         ${label ? `<span class="ivr-call-secondary" title="${escapeHtml(label)}">${escapeHtml(label)}</span>` : ""}`;
 }
 
+function secondaryLine(text, className = "") {
+    return text
+        ? `<span class="ivr-call-secondary${className ? ` ${className}` : ""}" title="${escapeHtml(text)}">${escapeHtml(text)}</span>`
+        : "";
+}
+
+function terminationLine(direction) {
+    return secondaryLine(direction ? `Beendigungsrichtung: ${direction}` : null);
+}
+
+function sectionRawStatus(section) {
+    const parts = [
+        section.serviceStatus,
+        section.sipStatusCode === null ? null : `SIP ${section.sipStatusCode}`,
+    ].filter(Boolean);
+    return parts.length
+        ? `<span class="ivr-call-section-raw">${escapeHtml(parts.join(" · "))}</span>`
+        : "";
+}
+
 function renderSections(call) {
     if (!call.sections.length) {
         return `<div class="ui-empty-state ui-empty-inline">Für diesen Call wurden keine Routingabschnitte geliefert.</div>`;
@@ -433,10 +509,19 @@ function renderSections(call) {
             <ol class="ivr-call-section-list">
                 ${call.sections.map(section => `
                     <li class="ivr-call-section">
-                        <span class="ivr-call-section-number">Abschnitt ${escapeHtml(formatPlainValue(section.sequence))}</span>
+                        <span>
+                            <span class="ivr-call-section-number">Abschnitt ${escapeHtml(formatPlainValue(section.sequence))}</span>
+                            ${secondaryLine(formatTimeOfDay(section.startedAt))}
+                        </span>
                         <span>${targetContent(section.target, section.targetLabel)}</span>
-                        <span>${resultBadge(section.result)}</span>
-                        <span class="ivr-call-section-duration">Abschnittsdauer: <strong>${escapeHtml(formatDuration(section.durationSeconds))}</strong></span>
+                        <span>
+                            <span class="ivr-call-section-result">${resultBadge(section.result, section.isConnected)}${sectionRawStatus(section)}</span>
+                            ${terminationLine(section.terminationDirection)}
+                        </span>
+                        <span class="ivr-call-section-duration">
+                            <span>Abschnittsdauer: <strong>${escapeHtml(formatDuration(section.durationSeconds))}</strong></span>
+                            ${section.routingDurationSeconds > 0 ? `<span>Routingdauer: <strong>${escapeHtml(formatDuration(section.routingDurationSeconds))}</strong></span>` : ""}
+                        </span>
                     </li>
                 `).join("")}
             </ol>
@@ -493,9 +578,15 @@ function renderTable(calls, startIndex) {
                 </td>
                 <td>${escapeHtml(formatPlainValue(call.serviceNumber))}</td>
                 <td>${escapeHtml(formatPlainValue(call.callingPartyNumber))}</td>
-                <td>${escapeHtml(formatPlainValue(call.origin))}</td>
+                <td>
+                    ${escapeHtml(formatPlainValue(call.origin))}
+                    ${secondaryLine(call.originArea)}
+                </td>
                 <td>${targetContent(call.finalTarget, call.finalTargetLabel)}</td>
-                <td>${resultBadge(call.finalResult)}</td>
+                <td>
+                    ${resultBadge(call.finalResult, call.isConnected)}
+                    ${terminationLine(call.finalTerminationDirection)}
+                </td>
                 <td>${escapeHtml(formatPlainValue(call.sectionCount))}</td>
                 <td>${escapeHtml(formatDuration(call.totalDurationSeconds))}</td>
             </tr>`;
@@ -597,6 +688,12 @@ const IVR_CALL_CSV_COLUMNS = [
     ["Abschnitt Zielbezeichnung", (_call, section) => section?.targetLabel],
     ["Abschnittsergebnis", (_call, section) => section?.result],
     ["Abschnittsdauer Sekunden", (_call, section) => section?.durationSeconds],
+    ["Herkunftsbereich", (call) => call.originArea],
+    ["Abschnittsbeginn", (_call, section) => section?.startedAt],
+    ["Routingdauer Sekunden", (_call, section) => section?.routingDurationSeconds],
+    ["Service-Status", (_call, section) => section?.serviceStatus],
+    ["SIP-Code", (_call, section) => section?.sipStatusCode],
+    ["Beendigungsrichtung", (_call, section) => section?.terminationDirection],
 ];
 
 function buildCsv(calls) {
@@ -881,6 +978,7 @@ if (typeof module !== "undefined" && module.exports) {
         callMatchesSearch,
         escapeCsvValue,
         formatDuration,
+        formatTimeOfDay,
         aggregateCallDurationKpis,
         isConnectedResult,
         isValidDayKey,

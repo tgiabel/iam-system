@@ -126,9 +126,9 @@ class TestIvrCallDetailsFrontendContract(unittest.TestCase):
 
     def test_search_filter_pagination_and_lazy_details_are_call_scoped(self):
         self.assertIn("const IVR_CALL_PAGE_SIZE = 100", self.script)
-        self.assertIn("...sections.flatMap(section => [section.target, section.targetLabel, section.result])", self.script)
+        self.assertIn("...sections.flatMap(section => [", self.script)
         self.assertIn("String(call.serviceNumber ?? \"\") === ivrCallState.serviceNumber", self.script)
-        self.assertIn("!isConnectedResult(call.finalResult)", self.script)
+        self.assertIn("!ivrCallState.issuesOnly || !call.isConnected", self.script)
         self.assertIn("ivrCallState.expandedKeys.has(call.key)", self.script)
         self.assertIn("if (!expanded)", self.script)
 
@@ -237,8 +237,8 @@ class TestIvrCallDetailsUiLogic(unittest.TestCase):
             assert.strictEqual(kpis.rest.callCount, 2);
             assert.strictEqual(internal.callCount, 2);
             assert.deepStrictEqual(kpis.rest.results, [
-                { label: 'Sonstiges(15)', durationSeconds: 187, callCount: 1 },
-                { label: 'Besetzt', durationSeconds: 50, callCount: 1 }
+                { label: 'Sonstiges(15)', secondaryLabel: 'Fehlerziel', durationSeconds: 187, callCount: 1 },
+                { label: 'Besetzt', secondaryLabel: 'Hotline', durationSeconds: 50, callCount: 1 }
             ]);
             const realInternAndDnis = ui.aggregateCallDurationKpis([
                 ui.normalizeCall({
@@ -288,6 +288,89 @@ class TestIvrCallDetailsUiLogic(unittest.TestCase):
             assert.strictEqual(csv.trim().split('\r\n').length, 3);
             assert.ok(csv.includes("'=danger"));
             assert.ok(csv.includes('Sonstiges(15)'));
+
+            // Altquelle: neue Felder fehlen bzw. sind null
+            const legacySection = call.sections[1];
+            assert.strictEqual(call.originArea, null);
+            assert.strictEqual(call.finalTerminationDirection, null);
+            assert.strictEqual(call.isConnected, false);
+            assert.strictEqual(legacySection.isConnected, false);
+            assert.strictEqual(call.sections[0].isConnected, true);
+            for (const field of ['startedAt', 'routingDurationSeconds', 'serviceStatus', 'sipStatusCode', 'terminationDirection']) {
+                assert.strictEqual(legacySection[field], null, field);
+            }
+            assert.strictEqual(ui.normalizeCall({
+                origin_area: null,
+                sections: [{ sequence: 1, result: 'Sonstiges(15)', started_at: null, routing_duration_seconds: null,
+                    service_status: null, sip_status_code: null, termination_direction: null }]
+            }).sections[0].sipStatusCode, null);
+
+            // Neue Quelle
+            const nutss = ui.normalizeCall({
+                call_id: 'nutss-1',
+                started_at: '2026-11-25T10:02:01',
+                origin: 'Festnetz',
+                origin_area: '069-ON-Frankfurt-a-M',
+                is_connected: false,
+                sections: [
+                    { sequence: 1, target: 'Sprachdialog', result: 'Verbunden', is_connected: true, duration_seconds: 2,
+                      started_at: '2026-11-25T10:02:01', routing_duration_seconds: 0, service_status: 'CONVERSATION',
+                      sip_status_code: 200, termination_direction: 'SENT' },
+                    { sequence: 2, target: '069130259718', target_label: 'DNIS 18 - 116116', result: 'Ziel nicht gefunden',
+                      is_connected: false, duration_seconds: 0, raw_call_duration: null, started_at: '2026-11-25T10:02:03',
+                      routing_duration_seconds: 0, service_status: 'NORMAL_OTHER', sip_status_code: 404,
+                      termination_direction: 'RECEIVED' }
+                ]
+            });
+            const finalSection = nutss.sections[1];
+            assert.strictEqual(nutss.originArea, '069-ON-Frankfurt-a-M');
+            assert.strictEqual(nutss.finalTerminationDirection, 'RECEIVED');
+            assert.strictEqual(finalSection.startedAt, '2026-11-25T10:02:03');
+            assert.strictEqual(ui.formatTimeOfDay(finalSection.startedAt), '10:02:03');
+            assert.strictEqual(ui.formatTimeOfDay(null), null);
+            assert.strictEqual(finalSection.routingDurationSeconds, 0);
+            assert.strictEqual(finalSection.serviceStatus, 'NORMAL_OTHER');
+            assert.strictEqual(finalSection.sipStatusCode, 404);
+            assert.strictEqual(finalSection.terminationDirection, 'RECEIVED');
+            for (const term of ['frankfurt', 'normal_other', '404', 'received', 'conversation', 'sent']) {
+                assert.strictEqual(ui.callMatchesSearch(nutss, term), true, term);
+            }
+
+            // is_connected hat Vorrang vor dem Ergebnistext
+            assert.strictEqual(ui.normalizeCall({ is_connected: true, sections: [{ result: 'Sonstiges' }] }).isConnected, true);
+            assert.strictEqual(ui.normalizeCall({ sections: [{ result: 'Verbunden', is_connected: false }] }).isConnected, false);
+
+            // Restpositionen nach Ergebnis und finalem Ziel
+            const restGroups = ui.aggregateCallDurationKpis([
+                nutss,
+                ui.normalizeCall({ call_id: 'r2', sections: [{ target: '069130259718', target_label: 'DNIS 18 - 116116', result: 'Ziel nicht gefunden', is_connected: false, duration_seconds: 4 }] }),
+                ui.normalizeCall({ call_id: 'r3', sections: [{ target: '069130259799', result: 'Ziel nicht gefunden', is_connected: false, duration_seconds: 1 }] }),
+                ui.normalizeCall({ call_id: 'r4', sections: [{ target: '069130259718', target_label: 'DNIS 18 - 116116', result: 'NORMAL_BUSY', is_connected: false, duration_seconds: 3 }] })
+            ]).rest.results;
+            assert.deepStrictEqual(restGroups, [
+                { label: 'Ziel nicht gefunden', secondaryLabel: 'DNIS 18 - 116116', durationSeconds: 6, callCount: 2 },
+                { label: 'NORMAL_BUSY', secondaryLabel: 'DNIS 18 - 116116', durationSeconds: 3, callCount: 1 },
+                { label: 'Ziel nicht gefunden', secondaryLabel: '069130259799', durationSeconds: 1, callCount: 1 }
+            ]);
+
+            // CSV: Bestandsspalten unverändert, neue Spalten hinten
+            const nutssCsv = ui.buildCsv([nutss]).replace(/^\ufeff/, '').trim().split('\r\n');
+            const header = nutssCsv[0].split(';').map(value => JSON.parse(value));
+            assert.deepStrictEqual(header.slice(0, 15), [
+                'Call-ID', 'Callstart', 'Servicerufnummer', 'Anrufernummer', 'Herkunft', 'Finales Ziel',
+                'Finale Zielbezeichnung', 'Finales Ergebnis', 'Anzahl Routingabschnitte', 'Gesamtdauer Sekunden',
+                'Abschnittsnummer', 'Abschnittsziel', 'Abschnitt Zielbezeichnung', 'Abschnittsergebnis',
+                'Abschnittsdauer Sekunden'
+            ]);
+            assert.deepStrictEqual(header.slice(15), [
+                'Herkunftsbereich', 'Abschnittsbeginn', 'Routingdauer Sekunden', 'Service-Status', 'SIP-Code',
+                'Beendigungsrichtung'
+            ]);
+            assert.deepStrictEqual(nutssCsv[2].split(';').slice(15).map(value => JSON.parse(value)), [
+                '069-ON-Frankfurt-a-M', '2026-11-25T10:02:03', '0', 'NORMAL_OTHER', '404', 'RECEIVED'
+            ]);
+            const legacyCsvRow = csv.replace(/^\ufeff/, '').trim().split('\r\n')[2].split(';');
+            assert.deepStrictEqual(legacyCsvRow.slice(15), ['""', '""', '""', '""', '""', '""']);
         """
 
         completed = subprocess.run(
