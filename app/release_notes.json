@@ -21,6 +21,34 @@
   "trailers_required_after": "6dfc175ed63e666f0f6fb2e63f32405ccaa150c0",
   "releases": [
     {
+      "version": "1.7.30",
+      "date": "2026-12-02",
+      "scopes": [
+        "reports"
+      ],
+      "requires": [],
+      "notes": [
+        {
+          "scope": "reports",
+          "text": "IVR-Call-Details zeigen die Abschnitte eines Anrufs als Punktreihe und Zeitleiste (verbunden / nicht verbunden); Spalte heißt „Ergebnis letzter Abschnitt“."
+        }
+      ],
+      "changes": [
+        {
+          "version": "1.7.30",
+          "commit": "c8a0d74d4d4c",
+          "date": "2026-12-02",
+          "scopes": [
+            "reports"
+          ],
+          "notes": [
+            "IVR-Call-Details zeigen die Abschnitte eines Anrufs als Punktreihe und Zeitleiste (verbunden / nicht verbunden); Spalte heißt „Ergebnis letzter Abschnitt“."
+          ],
+          "subject": "feat(reports): IVR call details show sections as dot timeline"
+        }
+      ]
+    },
+    {
       "version": "1.7.29",
       "date": "2026-12-02",
       "scopes": [
