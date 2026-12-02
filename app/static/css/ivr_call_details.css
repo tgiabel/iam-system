@@ -489,6 +489,57 @@
     font-weight: 900;
 }
 
+/* Flache Punktreihe in der Spalte „Abschnitte“. Farbe = verbunden / nicht verbunden je
+   Abschnitt; „!“ zusätzlich, damit der Unterschied nicht nur an der Farbe hängt. */
+.ivr-call-dots {
+    display: inline-flex;
+    align-items: center;
+    margin-top: 0.3rem;
+}
+
+.ivr-call-dot {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    min-width: 1rem;
+    height: 1rem;
+    border-radius: 999px;
+    color: var(--ui-surface-card);
+    font-size: 0.65rem;
+    font-weight: 900;
+    line-height: 1;
+}
+
+.ivr-call-dot.is-connected {
+    background: var(--ui-success-text);
+}
+
+.ivr-call-dot.is-issue {
+    background: var(--ui-error-text);
+}
+
+.ivr-call-dot.is-hidden-count {
+    padding: 0 0.3rem;
+    border: 1px solid var(--ui-border);
+    background: var(--ui-surface-muted);
+    color: var(--ui-text-muted);
+}
+
+.ivr-call-dot-line {
+    flex: 0 0 auto;
+    width: 0.6rem;
+    height: 2px;
+    background: var(--ui-border);
+}
+
+.ivr-call-dot-line.is-dotted {
+    height: 0;
+    background: none;
+    border-top: 2px dotted var(--ui-text-muted);
+}
+
 .ivr-call-detail-row > td {
     padding: 0;
     white-space: normal;
@@ -513,15 +564,61 @@
     list-style: none;
 }
 
+/* Senkrechte Zeitleiste: Punkt links je Abschnitt, Linie zum Punkt des nächsten Abschnitts.
+   Gleiche Farblogik wie die Punktreihe in der Tabellenzeile (verbunden / nicht verbunden). */
 .ivr-call-section {
+    --ivr-rail-dot: 1rem;
+    --ivr-rail-pad-x: 0.85rem;
+    --ivr-rail-pad-y: 0.7rem;
+    --ivr-rail-gap: 0.55rem;
+    --ivr-rail-dot-top: calc(var(--ivr-rail-pad-y) + 0.1rem);
+    position: relative;
     display: grid;
-    grid-template-columns: minmax(7rem, 0.7fr) minmax(15rem, 2fr) minmax(12rem, 1.2fr) minmax(14rem, 0.8fr);
-    align-items: center;
+    grid-template-columns: var(--ivr-rail-dot) minmax(7rem, 0.7fr) minmax(15rem, 2fr) minmax(12rem, 1.2fr) minmax(14rem, 0.8fr);
+    align-items: start;
     gap: 0.75rem;
-    padding: 0.7rem 0.85rem;
-    border-left: 3px solid var(--color-primary);
-    border-radius: 0 var(--ui-radius-sm) var(--ui-radius-sm) 0;
+    padding: var(--ivr-rail-pad-y) var(--ivr-rail-pad-x);
+    border-radius: var(--ui-radius-sm);
     background: var(--ui-surface-card);
+}
+
+.ivr-call-section:not(:last-child)::after {
+    content: "";
+    position: absolute;
+    z-index: 1;
+    left: calc(var(--ivr-rail-pad-x) + var(--ivr-rail-dot) / 2 - 1px);
+    top: calc(var(--ivr-rail-dot-top) + var(--ivr-rail-dot));
+    width: 2px;
+    height: calc(100% + var(--ivr-rail-gap) - var(--ivr-rail-dot));
+    background: var(--ui-border);
+}
+
+.ivr-call-section-rail {
+    position: relative;
+    z-index: 2;
+    width: var(--ivr-rail-dot);
+    height: var(--ivr-rail-dot);
+    margin-top: 0.1rem;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--ui-surface-card);
+    font-size: 0.65rem;
+    font-weight: 900;
+    line-height: 1;
+}
+
+.ivr-call-section-rail.is-connected {
+    background: var(--ui-success-text);
+}
+
+.ivr-call-section-rail.is-issue {
+    background: var(--ui-error-text);
+}
+
+.ivr-call-section-rail.is-issue::before {
+    content: "!";
 }
 
 .ivr-call-section-number {
@@ -622,7 +719,15 @@
     }
 
     .ivr-call-section {
-        grid-template-columns: 1fr;
+        grid-template-columns: var(--ivr-rail-dot) minmax(0, 1fr);
+    }
+
+    .ivr-call-section > :not(.ivr-call-section-rail) {
+        grid-column: 2;
+    }
+
+    .ivr-call-section-rail {
+        grid-row: 1;
     }
 
     .ivr-call-section-duration {

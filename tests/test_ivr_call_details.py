@@ -149,6 +149,20 @@ class TestIvrCallDetailsFrontendContract(unittest.TestCase):
         self.assertIn('id="ivrCallKpiDetails"', self.template)
         self.assertIn('aria-controls="ivrCallKpiDetails"', self.script)
 
+    def test_section_timeline_markup_and_styles_are_wired(self):
+        self.assertIn("renderSectionDots(call)", self.script)
+        self.assertIn('class="ivr-call-section-rail ${section.isConnected', self.script)
+        self.assertIn("const IVR_CALL_MAX_VISIBLE_DOTS = 6", self.script)
+        self.assertIn("Ergebnis letzter Abschnitt", self.template)
+        for selector in (
+            ".ivr-call-dot.is-connected", ".ivr-call-dot.is-issue", ".ivr-call-dot.is-hidden-count",
+            ".ivr-call-dot-line.is-dotted", ".ivr-call-section-rail.is-connected",
+            ".ivr-call-section-rail.is-issue", ".ivr-call-section:not(:last-child)::after",
+        ):
+            self.assertIn(selector, self.stylesheet)
+        self.assertIn("border-top: 2px dotted", self.stylesheet)
+        self.assertNotIn("border-left: 3px solid var(--color-primary)", self.stylesheet)
+
     def test_kpi_details_stack_without_clipping_on_narrow_screens(self):
         mobile_rules = self.stylesheet[self.stylesheet.index("@media (max-width: 420px)"):]
         self.assertIn("grid-template-columns: minmax(0, 1fr)", mobile_rules)
@@ -373,6 +387,77 @@ class TestIvrCallDetailsUiLogic(unittest.TestCase):
             assert.deepStrictEqual(legacyCsvRow.slice(15), ['""', '""', '""', '""', '""', '""']);
         """
 
+        completed = subprocess.run(
+            ["node", "-e", script, str(javascript_path)],
+            cwd=Path(__file__).parents[1],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+
+    def test_section_dot_timeline_trims_earliest_sections_and_stays_neutral(self):
+        javascript_path = Path(__file__).parents[1] / "app/static/js/reports/ivr_call_details.js"
+        script = r"""
+            const assert = require('assert');
+            const ui = require(process.argv[1]);
+            const section = (sequence, connected, extra = {}) => ({
+                sequence, target: `T${sequence}`, result: connected ? 'Verbunden' : 'Ziel nicht gefunden',
+                is_connected: connected, duration_seconds: sequence, ...extra
+            });
+            const call = (sections) => ui.normalizeCall({ call_id: 'x', sections });
+            const count = (html, needle) => html.split(needle).length - 1;
+
+            // Normalfall (NuTSS-Fehlbild): drei Punkte, ein Zwischenfehler, keine Kappung
+            const failing = ui.renderSectionDots(call([
+                section(1, true, { sip_status_code: 200 }),
+                section(2, false, { sip_status_code: 488, target: 'Sprachdialog' }),
+                section(3, false, { sip_status_code: 404, target_label: 'DNIS 18' })
+            ]));
+            assert.strictEqual(count(failing, 'ivr-call-dot is-connected'), 1);
+            assert.strictEqual(count(failing, 'ivr-call-dot is-issue'), 2);
+            assert.strictEqual(count(failing, 'is-hidden-count'), 0);
+            assert.strictEqual(count(failing, 'is-dotted'), 0);
+            assert.strictEqual(count(failing, 'class="ivr-call-dot-line"'), 2);
+            assert.ok(failing.includes('Abschnitt 2 · Sprachdialog · Ziel nicht gefunden · SIP 488'));
+            assert.ok(failing.includes('Abschnitt 3 · T3 (DNIS 18)'));
+            assert.ok(failing.includes('3 Abschnitte: Abschnitt 1 verbunden, Abschnitt 2 nicht verbunden, Abschnitt 3 nicht verbunden'));
+            // keine Deutung: kein Ursachen- oder Folgewort im Markup
+            for (const word of ['Ursache', 'Folge', 'danach', 'weil']) {
+                assert.ok(!failing.includes(word), word);
+            }
+
+            // Genau an der Grenze wird nicht gekappt, ein Abschnitt darüber schon
+            const sections = Array.from({ length: 9 }, (_, index) => section(index + 1, index !== 1));
+            const atLimit = ui.splitDotSections(call(sections.slice(0, 6)).sections);
+            assert.strictEqual(atLimit.hiddenCount, 0);
+            assert.strictEqual(atLimit.visible.length, 6);
+
+            // Kappung: die frühesten verschwinden, das Ende des Anrufs bleibt sichtbar
+            const split = ui.splitDotSections(call(sections).sections);
+            assert.strictEqual(split.hiddenCount, 3);
+            assert.strictEqual(split.hiddenNotConnectedCount, 1);
+            assert.deepStrictEqual(split.visible.map(item => item.sequence), [4, 5, 6, 7, 8, 9]);
+
+            const capped = ui.renderSectionDots(call(sections));
+            assert.strictEqual(count(capped, 'is-hidden-count'), 1);
+            assert.ok(capped.includes('>3</span>'));
+            assert.ok(capped.includes('3 frühere Abschnitte ausgeblendet, davon 1 nicht verbunden'));
+            assert.strictEqual(count(capped, 'class="ivr-call-dot-line is-dotted"'), 1);
+            assert.strictEqual(count(capped, 'class="ivr-call-dot-line"'), 5);
+            // Marker steht vor dem ersten sichtbaren Punkt, die gepunktete Linie dazwischen
+            assert.ok(capped.indexOf('is-hidden-count') < capped.indexOf('is-dotted'));
+            assert.ok(capped.indexOf('is-dotted') < capped.indexOf('Abschnitt 4 ·'));
+            assert.ok(!capped.includes('Abschnitt 1 ·'));
+
+            // Ohne Abschnitte (nur section_count geliefert) gibt es keine Punkte
+            assert.strictEqual(ui.renderSectionDots(ui.normalizeCall({ section_count: 3 })), '');
+
+            // Werte aus der API werden nicht als HTML interpretiert
+            const hostile = ui.renderSectionDots(call([section(1, false, { target: '<img src=x>', result: '"><b>' })]));
+            assert.ok(!hostile.includes('<img'));
+            assert.ok(!hostile.includes('"><b>'));
+        """
         completed = subprocess.run(
             ["node", "-e", script, str(javascript_path)],
             cwd=Path(__file__).parents[1],

@@ -489,6 +489,78 @@ function terminationLine(direction) {
     return secondaryLine(direction ? `Beendigungsrichtung: ${direction}` : null);
 }
 
+// Richtwert aus den Daten: höchstens 4 Abschnitte je Call (NuTSS 17.11.–01.12.2026, Altquelle
+// 17.09.–16.11.2026). Erst darüber werden die frühesten Punkte der Zeitleiste ausgeblendet.
+const IVR_CALL_MAX_VISIBLE_DOTS = 6;
+
+function sectionDotTooltip(section) {
+    const target = [section.target, section.targetLabel ? `(${section.targetLabel})` : null]
+        .filter(Boolean)
+        .join(" ");
+    return [
+        `Abschnitt ${formatPlainValue(section.sequence)}`,
+        target || null,
+        section.result,
+        section.sipStatusCode === null ? null : `SIP ${section.sipStatusCode}`,
+        formatDuration(section.durationSeconds),
+    ].filter(Boolean).join(" · ");
+}
+
+/**
+ * Teilt die Abschnitte für die flache Punktreihe: Gekappt werden die frühesten, damit das
+ * Ende des Anrufs sichtbar bleibt. Die Punkte zeigen nur „verbunden“ oder „nicht verbunden“
+ * je Abschnitt, ohne Deutung des Zusammenhangs.
+ */
+function splitDotSections(sections, maxVisible = IVR_CALL_MAX_VISIBLE_DOTS) {
+    const hiddenCount = Math.max(0, sections.length - maxVisible);
+    const hidden = sections.slice(0, hiddenCount);
+    return {
+        hiddenCount,
+        hiddenNotConnectedCount: hidden.filter(section => !section.isConnected).length,
+        visible: sections.slice(hiddenCount),
+    };
+}
+
+function sectionDotLabel(sections, split) {
+    const parts = split.visible.map(section =>
+        `Abschnitt ${formatPlainValue(section.sequence)} ${section.isConnected ? "verbunden" : "nicht verbunden"}`);
+    if (split.hiddenCount) {
+        parts.unshift(`${split.hiddenCount} frühere Abschnitte ausgeblendet`);
+    }
+    return `${sections.length} Abschnitte: ${parts.join(", ")}`;
+}
+
+function sectionDot(section) {
+    const state = section.isConnected ? "is-connected" : "is-issue";
+    return `<span class="ivr-call-dot ${state}" title="${escapeHtml(sectionDotTooltip(section))}">${
+        section.isConnected ? "" : '<span aria-hidden="true">!</span>'
+    }</span>`;
+}
+
+function renderSectionDots(call) {
+    if (!call.sections.length) {
+        return "";
+    }
+    const split = splitDotSections(call.sections);
+    const parts = [];
+    if (split.hiddenCount) {
+        const detail = split.hiddenNotConnectedCount
+            ? `, davon ${split.hiddenNotConnectedCount} nicht verbunden`
+            : "";
+        parts.push(
+            `<span class="ivr-call-dot is-hidden-count" title="${escapeHtml(`${split.hiddenCount} frühere Abschnitte ausgeblendet${detail}`)}">${split.hiddenCount}</span>`,
+            '<span class="ivr-call-dot-line is-dotted"></span>',
+        );
+    }
+    split.visible.forEach((section, index) => {
+        if (index > 0) {
+            parts.push('<span class="ivr-call-dot-line"></span>');
+        }
+        parts.push(sectionDot(section));
+    });
+    return `<span class="ivr-call-dots" role="img" aria-label="${escapeHtml(sectionDotLabel(call.sections, split))}">${parts.join("")}</span>`;
+}
+
 function sectionRawStatus(section) {
     const parts = [
         section.serviceStatus,
@@ -509,6 +581,7 @@ function renderSections(call) {
             <ol class="ivr-call-section-list">
                 ${call.sections.map(section => `
                     <li class="ivr-call-section">
+                        <span class="ivr-call-section-rail ${section.isConnected ? "is-connected" : "is-issue"}" aria-hidden="true"></span>
                         <span>
                             <span class="ivr-call-section-number">Abschnitt ${escapeHtml(formatPlainValue(section.sequence))}</span>
                             ${secondaryLine(formatTimeOfDay(section.startedAt))}
@@ -587,7 +660,10 @@ function renderTable(calls, startIndex) {
                     ${resultBadge(call.finalResult, call.isConnected)}
                     ${terminationLine(call.finalTerminationDirection)}
                 </td>
-                <td>${escapeHtml(formatPlainValue(call.sectionCount))}</td>
+                <td>
+                    <span class="ivr-call-primary">${escapeHtml(formatPlainValue(call.sectionCount))}</span>
+                    ${renderSectionDots(call)}
+                </td>
                 <td>${escapeHtml(formatDuration(call.totalDurationSeconds))}</td>
             </tr>`;
         if (!expanded) {
@@ -984,5 +1060,7 @@ if (typeof module !== "undefined" && module.exports) {
         isValidDayKey,
         normalizeCall,
         normalizePayload,
+        renderSectionDots,
+        splitDotSections,
     };
 }
