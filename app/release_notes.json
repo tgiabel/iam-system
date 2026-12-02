@@ -21,6 +21,36 @@
   "trailers_required_after": "6dfc175ed63e666f0f6fb2e63f32405ccaa150c0",
   "releases": [
     {
+      "version": "1.7.28",
+      "date": "2026-12-02",
+      "scopes": [
+        "reports"
+      ],
+      "requires": [
+        "sd-api >= 3.7.0"
+      ],
+      "notes": [
+        {
+          "scope": "reports",
+          "text": "Neuer Bericht „Schichtplan“: freigegebene Dienste und Tätigkeiten je Person und Woche, mit Suche, Pins und teilbaren Links."
+        }
+      ],
+      "changes": [
+        {
+          "version": "1.7.28",
+          "commit": "ef327dc7e454",
+          "date": "2026-12-01",
+          "scopes": [
+            "reports"
+          ],
+          "notes": [
+            "Neuer Bericht „Schichtplan“: freigegebene Dienste und Tätigkeiten je Person und Woche, mit Suche, Pins und teilbaren Links."
+          ],
+          "subject": "feat(reports): released shift plan for academy training planning"
+        }
+      ]
+    },
+    {
       "version": "1.7.27",
       "date": "2026-11-27",
       "scopes": [
