@@ -1,7 +1,6 @@
 # IVR Call-Detailreport – Monatsansicht
 
-Stand 04.12.2026 · Branch `feature/ivr-month-view` (SD-API: `feature/ivr-month-summary`, abgenommen, noch nicht
-deployt) · Mock auf sofa-dev:
+Stand 07.12.2026 · benötigt SD-API ≥ 3.13.1 (seit 07.12.2026 in Produktion) · Mock auf sofa-dev:
 `https://sofa-dev/reports/ivr-call-details?view=month&mock=1` (Szenarien `mock=normal|gaps|empty`)
 
 ## 1. Ziel
@@ -196,6 +195,5 @@ Monat als Detail zu laden und in Python zu gruppieren, scheidet daher aus.
 3. **Zuordnung über die Bezeichnung:** Ist ein Ziel nur ohne Eintrag in der Zieltabelle bekannt, landen seine
    Fehler in den Restpositionen. Fehlen dort reale Ziele, ist die Zieltabelle zu pflegen; SOFA leitet nichts ab.
 4. **SOFA-Abschluss:** Proxy-Tests, Timeout, Fehleranzeige und Abschnitt in `docs/ivr-call-details.md` sind
-   erledigt. Offen: Release-Notes mit `Requires: sd-api >= …` (Version nach dem SD-API-Release) und die Abnahme
-   nach dem Deploy: November im Browser gegen drei Tagesansichten und die Gesamtsumme (282.191 Calls), Dezember
+   erledigt, `Requires: sd-api >= 3.13.1` gesetzt. Offen: die Abnahme nach dem Deploy: November im Browser gegen drei Tagesansichten und die Gesamtsumme (282.191 Calls), Dezember
    „ausstehend“/„keine Daten“, `2027-01` leer, Laufzeit kalt/warm per `curl` über den SOFA-Proxy.
