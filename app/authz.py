@@ -58,6 +58,7 @@ class AuthorizationContext:
             "SOFA-PAGE-SYS",
             "SOFA-PAGE-ROLE",
             "SOFA-PAGE-COMPUTER",
+            "SOFA-PAGE-HW",
         ))
 
 

@@ -32,8 +32,8 @@
         if (emptyLeft || emptyRight) {
             return emptyLeft === emptyRight ? 0 : emptyLeft ? 1 : -1;
         }
-        const result = typeof left === "number" && typeof right === "number"
-            ? left - right
+        const result = ["number", "bigint"].includes(typeof left) && ["number", "bigint"].includes(typeof right)
+            ? (left < right ? -1 : left > right ? 1 : 0)
             : String(left).localeCompare(String(right), "de", { numeric: true, sensitivity: "base" });
         return dir === "desc" ? -result : result;
     }

@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% set page_title = "Hardware" %}
+{% block body_class %}app-fixed app-fixed-flush app-fixed-until-900{% endblock %}
+{% block css %}<link rel="stylesheet" href="/static/css/hardware.css?v={{ static_v }}">{% endblock %}
+{% block scripts %}
+<script defer src="/static/js/list_page.js?v={{ static_v }}"></script>
+<script defer src="/static/js/hardware_data.js?v={{ static_v }}"></script>
+<script defer src="/static/js/hardware.js?v={{ static_v }}"></script>
+{% endblock %}
+{% block content %}
+<div class="hw-page" id="hwPage" data-can-edit="{{ 'true' if hardware_can_edit else 'false' }}">
+    <header class="hw-heading">
+        <h1>Hardware</h1>
+        <div class="hw-heading-actions"><span id="hwMessage" role="status" hidden></span><button class="ui-tool-btn" id="hwReload" type="button">↻ Neu laden</button></div>
+    </header>
+    <div class="hw-layout">
+        <aside class="hw-sidebar" aria-label="Hardwarekategorien"><div id="hwCategories"></div><section class="hw-summary" id="hwSummary" aria-label="Bestandsübersicht"></section></aside>
+        <section class="hw-workspace" aria-label="Inventar">
+            <div class="hw-section-head"><h2 id="hwTitle">Bestand wird geladen …</h2><nav class="ui-tabs hw-tabs" aria-label="Inventaransicht" id="hwTabs"></nav><button type="button" class="btn btn-primary" id="hwCreate" disabled>+ Gerät erfassen</button></div>
+            <div class="hw-filters">
+                <input class="ui-input" type="search" id="hwSearch" placeholder="Kennung, Seriennummer oder Modell suchen" aria-label="Bestand durchsuchen">
+                <select class="ui-input" id="hwHolder" aria-label="Verbleib"><option value="">Lager & Büro</option><option value="LAGER">Lager</option><option value="BUERO">Büro</option></select>
+                <select class="ui-input" id="hwStatus" aria-label="Gerätestatus"><option value="">Aktiv & deaktiviert</option><option value="AKTIV">Aktiv</option><option value="DEAKTIVIERT">Deaktiviert</option><option value="ARCHIVIERT">Archiviert</option></select>
+                <span id="hwCount" aria-live="polite"></span>
+            </div>
+            <p class="hw-error" id="hwError" role="alert" hidden></p>
+            <div class="ui-table-card hw-table"><div class="table-wrapper"><table class="ui-table-compact"><caption class="ui-visually-hidden" id="hwCaption">Hardwarebestand</caption><thead id="hwHead"></thead><tbody id="hwBody"><tr><td>Bestand wird geladen …</td></tr></tbody></table></div></div>
+        </section>
+    </div>
+</div>
+<dialog class="hw-dialog hw-detail" id="hwDetail" aria-labelledby="hwDetailTitle"><div id="hwDetailContent"></div></dialog>
+<dialog class="hw-dialog hw-editor" id="hwEditor" aria-labelledby="hwEditorTitle"><form id="hwForm"><header class="hw-dialog-head"><h2 id="hwEditorTitle"></h2><button class="ui-icon-button" type="button" data-close="hwEditor" aria-label="Dialog schließen">×</button></header><fieldset class="hw-form-body" id="hwFields"></fieldset><footer class="hw-dialog-foot"><button class="btn btn-secondary" type="button" data-close="hwEditor">Abbrechen</button><button class="btn btn-primary" type="submit">Speichern</button></footer></form></dialog>
+{% endblock %}

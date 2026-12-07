@@ -38,6 +38,9 @@ class APIClient:
     def __init__(self, timeout: int = 10):
         self.timeout = timeout
 
+    async def hardware_request(self, method: str, path: str, *, params=None, payload=None) -> httpx.Response:
+        return await self._request(method, INVENTORY_BASE_URL, f"/hardware/{path}", params=params, payload=payload)
+
     async def _request(
         self,
         method: str,

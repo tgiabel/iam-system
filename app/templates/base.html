@@ -90,6 +90,9 @@
                                 {% if "SOFA-PAGE-SYS" in authz.permissions %}
                                     <a href="/systems" role="menuitem" class="subnav-item" data-nav-target="systems"><span class="subnav-item-label">Systemverwaltung</span></a>
                                 {% endif %}
+                                {% if "SOFA-PAGE-HW" in authz.permissions %}
+                                    <a href="/hardware" role="menuitem" class="subnav-item" data-nav-target="hardware"><span class="subnav-item-label">Hardware</span></a>
+                                {% endif %}
                                 {% if "SOFA-PAGE-COMPUTER" in authz.permissions %}
                                     <a href="/computers" role="menuitem" class="subnav-item" data-nav-target="computers"><span class="subnav-item-label">Rechnerverwaltung</span></a>
                                 {% endif %}
@@ -177,6 +180,9 @@
                         {% endif %}
                         {% if "SOFA-PAGE-SYS" in authz.permissions %}
                             <a href="/systems" class="mobile-nav-link" data-nav-target="systems">Systemverwaltung</a>
+                        {% endif %}
+                        {% if "SOFA-PAGE-HW" in authz.permissions %}
+                            <a href="/hardware" class="mobile-nav-link" data-nav-target="hardware">Hardware</a>
                         {% endif %}
                         {% if "SOFA-PAGE-COMPUTER" in authz.permissions %}
                             <a href="/computers" class="mobile-nav-link" data-nav-target="computers">Rechnerverwaltung</a>

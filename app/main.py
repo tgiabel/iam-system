@@ -17,6 +17,7 @@ from app.routes.controls import router as controls_router
 from app.routes.agent_stats_report import router as agent_stats_report_router
 from app.routes.dashboard import router as dashboard_router
 from app.routes.genesys_live import router as genesys_live_router
+from app.routes.hardware import router as hardware_router
 from app.routes.logon_log import router as logon_log_router
 from app.routes.pages import router as page_router
 from app.routes.presence_report import router as presence_report_router
@@ -104,6 +105,7 @@ app.add_middleware(SessionGateMiddleware)
 app.add_middleware(ForwardedHeaderMiddleware)
 app.mount("/static", StaticFiles(directory=static_path), name="static")
 app.include_router(page_router)
+app.include_router(hardware_router)
 app.include_router(releases_router)
 app.include_router(api_router)
 app.include_router(admin_views_router)
