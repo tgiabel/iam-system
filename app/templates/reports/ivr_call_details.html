@@ -9,7 +9,7 @@
 {% block favicon %}/static/img/process.png{% endblock %}
 
 {% block css %}
-<link rel="stylesheet" href="/static/css/ivr_call_details.css">
+<link rel="stylesheet" href="/static/css/ivr_call_details.css?v={{ static_v }}">
 {% endblock %}
 
 {% block scripts %}
@@ -33,6 +33,8 @@
     </section>
 
     <div class="ivr-call-details-toolbar" aria-label="Reportzeitraum">
+        {% set ivr_view = "day" %}
+        {% include "reports/_ivr_view_switch.html" %}
         <div class="ivr-call-details-daynav">
             <button type="button" id="ivrCallPrevDay" class="ivr-call-details-icon-btn" aria-label="Vorheriger Tag">&lsaquo;</button>
             <button type="button" id="ivrCallDayLabel" class="ivr-call-details-day-label" aria-label="Tag wählen"></button>

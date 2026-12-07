@@ -112,8 +112,8 @@ class APIClient:
             return {}
         return response.json()
 
-    async def _get(self, base_url: str, path: str, *, params: dict | None = None, headers: dict | None = None) -> Any:
-        return await self._request_json("GET", base_url, path, params=params, headers=headers)
+    async def _get(self, base_url: str, path: str, *, params: dict | None = None, headers: dict | None = None, timeout: float | None = None) -> Any:
+        return await self._request_json("GET", base_url, path, params=params, headers=headers, timeout=timeout)
 
     async def _post(self, base_url: str, path: str, *, params: dict | None = None, payload: dict | None = None, headers: dict | None = None, timeout: float | None = None) -> Any:
         return await self._request_json("POST", base_url, path, params=params, payload=payload, headers=headers, timeout=timeout)
@@ -860,6 +860,10 @@ class APIClient:
             "/ivr/call-details",
             params={"day": day},
         )
+
+    async def get_ivr_call_summary(self, month: str) -> dict:
+        # Ein Monat ohne SD-API-Cache braucht rund 5 s; Reserve für Last.
+        return await self._get(REPORTING_BASE_URL, "/ivr/call-summary", params={"month": month}, timeout=30)
 
     # Störungsprotokoll
     def _stoerung_headers(self, authz: Any) -> dict:

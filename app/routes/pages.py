@@ -16,7 +16,7 @@ from app.authz import (
     require_permission,
     get_current_user,
 )
-from app import admin_lists_mock, control_system_mock, controls_access, tasks_board_mock
+from app import admin_lists_mock, control_system_mock, controls_access, ivr_call_summary_mock, tasks_board_mock
 from app.dashboard import build_dashboard_context
 from app.helpers.time_utils import today_local
 from app.login_errors import FORM_EXPIRED, MISSING_FIELDS, NOTICES
@@ -414,10 +414,19 @@ async def media_blocking_tool(request: Request, authz=Depends(require_admin_acce
 
 
 @router.get("/reports/ivr-call-details", response_class=HTMLResponse)
-async def ivr_call_details_tool(request: Request, authz=Depends(require_permission("SOFA-RPRT-TIVR", redirect_to="/workspace"))):
+async def ivr_call_details_tool(
+    request: Request,
+    view: str | None = None,
+    mock: str | None = None,
+    authz=Depends(require_permission("SOFA-RPRT-TIVR", redirect_to="/workspace")),
+):
+    month_view = view == "month"
     return templates.TemplateResponse(
-        "reports/ivr_call_details.html",
-        _build_template_context(request, user=authz.raw_user, authz=authz),
+        "reports/ivr_call_summary.html" if month_view else "reports/ivr_call_details.html",
+        _build_template_context(
+            request, user=authz.raw_user, authz=authz,
+            ivr_mock=ivr_call_summary_mock.mock_scenario(mock),
+        ),
     )
 
 

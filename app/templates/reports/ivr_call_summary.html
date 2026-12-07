@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+
+{% set page_title = "IVR Call-Detailreport · Monat" %}
+{% set sub_page = true %}
+{% set sub_page_back_url = "/workspace" %}
+{% set sub_page_back_label = "Zurück zur Tool-Übersicht" %}
+{% set widget_title = "IVR Call-Detailreport" %}
+
+{% block favicon %}/static/img/process.png{% endblock %}
+
+{% block css %}
+<link rel="stylesheet" href="/static/css/ivr_call_details.css?v={{ static_v }}">
+<link rel="stylesheet" href="/static/css/ivr_call_summary.css?v={{ static_v }}">
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/list_page.js?v={{ static_v }}"></script>
+<script src="/static/js/reports/ivr_call_details.js?v={{ static_v }}"></script>
+<script src="/static/js/reports/ivr_call_summary.js?v={{ static_v }}"></script>
+{% endblock %}
+
+{% block content %}
+<div class="ivr-call-details-page ivr-month-page" id="ivrMonthReport"{% if ivr_mock %} data-mock="{{ ivr_mock }}"{% endif %}>
+    <div class="ui-section-header ivr-call-details-heading">
+        <div class="ui-section-heading">
+            <p class="ui-section-kicker">Telekom IVR</p>
+            <h1 class="ui-section-title">Call-Detailreport</h1>
+        </div>
+        {% if ivr_mock %}<span class="ui-chip ui-chip-neutral">Beispieldaten</span>{% endif %}
+    </div>
+
+    <div class="ivr-call-details-toolbar" aria-label="Reportzeitraum">
+        {% set ivr_view = "month" %}
+        {% include "reports/_ivr_view_switch.html" %}
+        <div class="ivr-call-details-daynav">
+            <button type="button" id="ivrMonthPrev" class="ivr-call-details-icon-btn" aria-label="Vorheriger Monat">&lsaquo;</button>
+            <button type="button" id="ivrMonthLabel" class="ivr-call-details-day-label" aria-label="Monat wählen"></button>
+            <button type="button" id="ivrMonthNext" class="ivr-call-details-icon-btn" aria-label="Nächster Monat">&rsaquo;</button>
+            <input type="month" id="ivrMonthPicker" class="ivr-call-details-day-picker" aria-hidden="true" tabindex="-1">
+        </div>
+        <label class="ivr-call-details-service-filter" for="ivrMonthServiceFilter">
+            <select id="ivrMonthServiceFilter" class="ui-input" aria-label="Servicerufnummer filtern">
+                <option value="">Alle Servicenummern</option>
+            </select>
+        </label>
+        <div class="ui-toolbar-end">
+            <button type="button" id="ivrMonthExportCsv" class="ivr-call-details-export-btn" disabled>CSV exportieren</button>
+            <button type="button" id="ivrMonthRetry" class="ivr-call-details-icon-btn" aria-label="Erneut laden" title="Erneut laden">&#x21bb;</button>
+        </div>
+    </div>
+
+    <div id="ivrMonthStatus" class="ivr-call-details-status" role="status" aria-live="polite"></div>
+
+    <section id="ivrMonthStats" class="ivr-month-stats" aria-label="Monatssummen" aria-busy="true"></section>
+
+    <section class="ui-card ivr-month-card" aria-labelledby="ivrMonthPositionsHeading">
+        <header class="ivr-month-card-header">
+            <h2 id="ivrMonthPositionsHeading">IVR-Zeit nach finalem Ziel</h2>
+            <button type="button" id="ivrMonthToggleAll" class="ivr-call-details-export-btn" hidden>Alle zuklappen</button>
+        </header>
+        <div class="table-wrapper">
+            <table class="ivr-month-table">
+                <thead>
+                    <tr>
+                        <th scope="col">Finales Ziel / Ergebnis</th>
+                        <th scope="col" class="ui-table-num">Calls</th>
+                        <th scope="col" class="ui-table-num">Anteil Calls</th>
+                        <th scope="col" class="ui-table-num">Ø Zeit</th>
+                        <th scope="col" class="ui-table-num">IVR-Zeit</th>
+                        <th scope="col" class="ivr-month-share-col">Anteil IVR-Zeit</th>
+                    </tr>
+                </thead>
+                <tbody id="ivrMonthTableBody"></tbody>
+                <tfoot id="ivrMonthTableFoot"></tfoot>
+            </table>
+        </div>
+    </section>
+
+    <section class="ui-card ivr-month-card" aria-labelledby="ivrMonthDaysHeading">
+        <header class="ivr-month-card-header">
+            <h2 id="ivrMonthDaysHeading">Calls je Tag</h2>
+            <div class="ivr-month-legend" aria-hidden="true">
+                <span><i class="is-connected"></i>Verbunden</span>
+                <span><i class="is-issue"></i>Nicht verbunden</span>
+                <span><i class="is-missing"></i>Keine Daten</span>
+            </div>
+            <button type="button" id="ivrMonthExportDays" class="ivr-call-details-export-btn" disabled>Tageswerte CSV</button>
+        </header>
+        <div id="ivrMonthChart" class="ivr-month-chart"></div>
+    </section>
+</div>
+{% endblock %}

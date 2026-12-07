@@ -1818,6 +1818,30 @@ th[aria-sort="descending"] > .ui-table-sort-button [data-sort-indicator]::after 
     }
 }
 
+/* Ladebalken für Abfragen, die einige Sekunden dauern: füllt sich über --ui-loading-duration bis 90 % und
+   endet, sobald er entfernt wird. Erst nach kurzer Verzögerung sichtbar, damit schnelle Antworten nicht flackern. */
+.ui-loading-bar {
+    height: 3px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: rgba(var(--color-primary-rgb), 0.14);
+    opacity: 0;
+    animation: ui-loading-show 0.2s 0.3s forwards;
+}
+
+.ui-loading-bar::before {
+    display: block;
+    width: 0;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--color-primary);
+    content: "";
+    animation: ui-loading-fill var(--ui-loading-duration, 6s) 0.3s cubic-bezier(0.2, 0.6, 0.35, 1) forwards;
+}
+
+@keyframes ui-loading-show { to { opacity: 1; } }
+@keyframes ui-loading-fill { to { width: 90%; } }
+
 .ui-visually-hidden {
     position: absolute;
     width: 1px;

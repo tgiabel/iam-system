@@ -200,10 +200,46 @@
 }
 
 .ivr-call-details-toolbar {
-    justify-content: space-between;
+    flex-wrap: wrap;
+    justify-content: flex-start;
     gap: 12px;
     margin-bottom: 12px;
 }
+
+.ivr-fail-note {
+    font-size: 0.74rem;
+    color: var(--ui-error-text);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    cursor: help;
+}
+
+.ivr-call-details-toolbar > #ivrCallRetryBtn {
+    margin-left: auto;
+}
+
+/* Umschalter Tag/Monat (Links statt Buttons, Optik wie .ui-segmented > button) */
+.ivr-view-switch > a {
+    padding: 0.35rem 0.9rem;
+    border-radius: 999px;
+    color: var(--ui-text-muted);
+    font-size: 0.88rem;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.ivr-view-switch > a[aria-current="page"] {
+    background: var(--ui-surface-card);
+    color: var(--ui-segmented-accent);
+    box-shadow: var(--ui-shadow-sm);
+}
+
+.ivr-view-switch > a:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+}
+
 
 .ivr-call-details-daynav {
     position: relative;

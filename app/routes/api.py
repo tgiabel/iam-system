@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from datetime import date, timedelta
 from io import BytesIO
 import json
@@ -10,6 +11,7 @@ import httpx  # type: ignore
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile  # type: ignore
 from fastapi.responses import JSONResponse, Response, StreamingResponse  # type: ignore
 
+from app import ivr_call_summary_mock
 from app.api_client import api_client
 from app.authz import (
     require_any_permission,
@@ -779,6 +781,37 @@ async def api_get_ivr_call_details(
     report_day = _resolve_ivr_call_details_day(day)
     try:
         result = await api_client.get_ivr_call_details(day=report_day)
+        return JSONResponse(content=result)
+    except httpx.HTTPStatusError as exc:
+        return JSONResponse(
+            content=_error_content_from_response(exc.response),
+            status_code=exc.response.status_code,
+        )
+    except Exception as exc:
+        return internal_error(exc)
+
+
+def _resolve_ivr_call_summary_month(month: str | None) -> str:
+    if not month:
+        return (today_local().replace(day=1) - timedelta(days=1)).strftime("%Y-%m")
+    if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", month):
+        raise HTTPException(status_code=400, detail="Monat muss das Format YYYY-MM haben.")
+    return month
+
+
+@router.get("/reporting/ivr/call-summary")
+async def api_get_ivr_call_summary(
+    month: str | None = None,
+    mock: str | None = None,
+    current_user=Depends(require_permission("SOFA-RPRT-TIVR")),
+):
+    report_month = _resolve_ivr_call_summary_month(month)
+    scenario = ivr_call_summary_mock.mock_scenario(mock)
+    if scenario:
+        await asyncio.sleep(1.2)
+        return JSONResponse(content=ivr_call_summary_mock.mock_call_summary(report_month, scenario, today_local()))
+    try:
+        result = await api_client.get_ivr_call_summary(month=report_month)
         return JSONResponse(content=result)
     except httpx.HTTPStatusError as exc:
         return JSONResponse(

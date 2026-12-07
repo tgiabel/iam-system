@@ -1,0 +1,5 @@
+{% set ivr_mock_query = "&mock=" ~ ivr_mock if ivr_mock else "" %}
+<nav class="ui-segmented ivr-view-switch" aria-label="Ansicht">
+    <a href="/reports/ivr-call-details{{ '?mock=' ~ ivr_mock if ivr_mock else '' }}"{% if ivr_view == "day" %} aria-current="page"{% endif %}>Tag</a>
+    <a href="/reports/ivr-call-details?view=month{{ ivr_mock_query }}"{% if ivr_view == "month" %} aria-current="page"{% endif %}>Monat</a>
+</nav>

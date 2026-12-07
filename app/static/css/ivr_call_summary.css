@@ -1,0 +1,373 @@
+/* IVR-Monatsansicht. Baut auf ui.css und ivr_call_details.css auf (Toolbar, Buttons, KPI-Kacheln, Zielzeilen). */
+
+/* ---------- Monatssummen (KPI-Kacheln der Tagesansicht im Raster) ---------- */
+
+.ivr-month-stats {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+.ivr-month-stats .ivr-call-kpi {
+    --ivr-month-accent: rgba(var(--color-primary-rgb), 0.45);
+    background: var(--ui-surface-card);
+    box-shadow: inset 3px 0 0 var(--ivr-month-accent);
+}
+
+.ivr-month-stats .ivr-call-kpi-value {
+    font-size: 1.35rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.ivr-month-stats .is-connected { --ivr-month-accent: var(--ui-success-text); }
+.ivr-month-stats .is-issue { --ivr-month-accent: var(--ui-error-text); }
+.ivr-month-stats .is-warning { --ivr-month-accent: var(--ui-warning-text); }
+
+.ivr-month-stats .is-warning .ivr-call-kpi-meta {
+    color: var(--ui-warning-text);
+    font-weight: 700;
+}
+
+/* ---------- Karten ---------- */
+
+.ivr-month-card {
+    margin-bottom: 16px;
+    overflow: hidden;
+}
+
+.ivr-month-card-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    padding: 0.75rem 1rem;
+    border-bottom: 1px solid var(--ui-border);
+    background: var(--ui-surface-muted);
+}
+
+.ivr-month-card-header h2 {
+    margin: 0 auto 0 0;
+    color: var(--ui-text-strong);
+    font-size: 0.95rem;
+    font-weight: 800;
+}
+
+/* ---------- Positionstabelle ---------- */
+
+.ivr-month-card .table-wrapper {
+    overflow-x: auto;
+}
+
+.ivr-month-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.88rem;
+}
+
+.ivr-month-table th,
+.ivr-month-table td {
+    padding: 0.55rem 1rem;
+    border-top: 1px solid color-mix(in srgb, var(--ui-border) 70%, var(--ui-surface-card));
+    font-weight: 400;
+    text-align: left;
+    white-space: nowrap;
+}
+
+.ivr-month-table thead th {
+    border-top: 0;
+    color: var(--ui-text-muted);
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+}
+
+.ivr-month-share-col {
+    width: 14rem;
+}
+
+.ivr-month-table :is(.ivr-month-section-row, .ivr-month-total-row) :is(th, td) {
+    background: var(--ui-surface-muted);
+    color: var(--ui-text-strong);
+    font-weight: 800;
+}
+
+.ivr-month-table .ivr-month-section-row :is(th, td) {
+    border-top-color: var(--ui-border);
+}
+
+.ivr-month-table .ivr-month-total-row :is(th, td) {
+    border-top: 2px solid var(--ui-border);
+}
+
+.ivr-month-section-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.ivr-month-section-label i {
+    width: 0.6rem;
+    height: 0.6rem;
+    border-radius: 50%;
+    background: var(--color-primary);
+}
+
+.ivr-month-section-row.is-issue .ivr-month-section-label i {
+    background: var(--ui-error-text);
+}
+
+.ivr-month-indent {
+    display: block;
+    padding-left: 1.1rem;
+}
+
+.ivr-month-indent.is-deep {
+    padding-left: 3.1rem;
+}
+
+.ivr-month-group-row.is-expandable th {
+    padding-left: 1.6rem;
+}
+
+.ivr-month-group-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.15rem 0.3rem 0.15rem 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+.ivr-month-group-toggle:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+}
+
+.ivr-month-group-row.is-expanded .ivr-call-toggle-chevron {
+    transform: none;
+}
+
+.ivr-month-detail-row :is(th, td) {
+    padding-block: 0.4rem;
+    border-top-style: dashed;
+    color: var(--ui-text-muted);
+    font-size: 0.84rem;
+}
+
+.ivr-month-detail-row .ivr-call-primary {
+    color: var(--ui-text);
+    font-weight: 400;
+}
+
+.ivr-month-group-row.is-rest .ivr-call-primary {
+    color: var(--ui-error-text);
+}
+
+.ivr-month-table .ivr-fail-note {
+    display: block;
+    margin-top: 1px;
+    font-size: 0.76rem;
+}
+
+.ivr-month-share {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+}
+
+.ivr-month-share-track {
+    flex: 1 1 auto;
+    height: 0.45rem;
+    overflow: hidden;
+    border-radius: 999px;
+    background: var(--ui-surface-muted);
+}
+
+.ivr-month-share-fill {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    background: rgba(var(--color-primary-rgb), 0.75);
+}
+
+.ivr-month-share-fill.is-issue { background: var(--ui-error-text); }
+.ivr-month-share-fill.is-total { background: var(--ui-text-muted); }
+
+.ivr-month-share-value {
+    flex: 0 0 3.6rem;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+}
+
+/* ---------- Calls je Tag ---------- */
+
+.ivr-month-legend {
+    display: flex;
+    gap: 14px;
+    color: var(--ui-text-muted);
+    font-size: 0.8rem;
+}
+
+.ivr-month-legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.ivr-month-legend i {
+    width: 0.75rem;
+    height: 0.75rem;
+    border-radius: 3px;
+}
+
+.ivr-month-legend .is-connected,
+.ivr-month-bar-stack .is-connected { background: var(--ui-success-text); }
+
+.ivr-month-legend .is-issue,
+.ivr-month-bar-stack .is-issue { background: var(--ui-error-text); }
+
+.ivr-month-legend .is-missing,
+.ivr-month-bar-missing {
+    background: repeating-linear-gradient(45deg, var(--ui-warning-text) 0 2px, var(--ui-warning-bg) 2px 6px);
+}
+
+.ivr-month-chart {
+    padding: 1.25rem 1rem 0.75rem;
+}
+
+.ivr-month-chart-empty {
+    height: 15rem;
+}
+
+.ivr-month-chart-plot {
+    display: grid;
+    grid-template-columns: 3.5rem 1fr;
+    height: 15rem;
+}
+
+.ivr-month-chart-axis {
+    position: relative;
+    margin-bottom: 1.6rem;
+    color: var(--ui-text-muted);
+    font-size: 0.72rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.ivr-month-chart-axis span {
+    position: absolute;
+    right: 0.6rem;
+    transform: translateY(50%);
+}
+
+.ivr-month-chart-bars {
+    position: relative;
+    display: flex;
+    gap: 3px;
+}
+
+.ivr-month-chart-grid {
+    position: absolute;
+    inset: 0 0 1.6rem 0;
+    pointer-events: none;
+}
+
+.ivr-month-chart-gridline {
+    position: absolute;
+    inset-inline: 0;
+    border-top: 1px dashed color-mix(in srgb, var(--ui-border) 80%, var(--ui-surface-card));
+}
+
+.ivr-month-bar {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    min-width: 0;
+    border-radius: 4px;
+    color: inherit;
+    text-decoration: none;
+}
+
+.ivr-month-bar-area {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: flex-end;
+    justify-content: center;
+    border-bottom: 1px solid var(--ui-border);
+}
+
+a.ivr-month-bar:hover .ivr-month-bar-area,
+.ivr-month-bar:focus-visible .ivr-month-bar-area {
+    background: rgba(var(--color-primary-rgb), 0.08);
+}
+
+.ivr-month-bar:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 1px;
+}
+
+.ivr-month-bar-stack,
+.ivr-month-bar-missing {
+    width: min(100%, 1.6rem);
+    border-radius: 4px 4px 0 0;
+}
+
+.ivr-month-bar-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-height: 2px;
+    overflow: hidden;
+}
+
+.ivr-month-bar-stack > span {
+    flex-basis: 0;
+    min-height: 2px;
+}
+
+.ivr-month-bar-missing {
+    height: 100%;
+    opacity: 0.5;
+}
+
+.ivr-month-bar-label {
+    height: 1.6rem;
+    padding-top: 0.35rem;
+    font-size: 0.72rem;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+}
+
+.ivr-month-bar-label.is-weekend,
+.ivr-month-bar.is-pending .ivr-month-bar-label {
+    color: var(--ui-text-muted);
+}
+
+@media (max-width: 1100px) {
+    .ivr-month-stats {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .ivr-month-share-col,
+    .ivr-month-table td:last-child {
+        display: none;
+    }
+}
+
+@media (max-width: 640px) {
+    .ivr-month-stats {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .ivr-month-chart-plot {
+        grid-template-columns: 2.6rem 1fr;
+    }
+
+    .ivr-month-bar-label {
+        font-size: 0.6rem;
+    }
+}

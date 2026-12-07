@@ -262,18 +262,62 @@ function averageDurationSeconds(durationSeconds, callCount) {
     return callCount > 0 ? durationSeconds / callCount : 0;
 }
 
+/**
+ * Ein Ziel ist zuordenbar, wenn das finale Ziel eine Bezeichnung aus der Zieltabelle hat. Nur dann
+ * wird ein nicht verbundener Call (Abrechnungssicht) dem Ziel angerechnet; sonst ist er eine Restposition.
+ */
+function hasAssignableTarget(call) {
+    return Boolean(String(call.finalTargetLabel ?? "").trim());
+}
+
+function emptyFailures() {
+    return { callCount: 0, durationSeconds: 0, byResult: new Map() };
+}
+
+function addFailure(failures, resultLabel, callCount, durationSeconds) {
+    failures.callCount += callCount;
+    failures.durationSeconds += durationSeconds;
+    const key = normalizeValue(resultLabel);
+    const entry = failures.byResult.get(key) || { label: resultLabel, callCount: 0, durationSeconds: 0 };
+    entry.callCount += callCount;
+    entry.durationSeconds += durationSeconds;
+    failures.byResult.set(key, entry);
+}
+
+function finalizeFailures(failures) {
+    return {
+        callCount: failures.callCount,
+        durationSeconds: failures.durationSeconds,
+        results: Array.from(failures.byResult.values())
+            .sort((left, right) => right.callCount - left.callCount || left.label.localeCompare(right.label, "de")),
+    };
+}
+
+/**
+ * Gruppiert Calls nach finalem Ziel. Nicht verbundene Calls mit zuordenbarem Ziel zählen beim Ziel mit
+ * und werden dort als `failures` ausgewiesen; Restpositionen sind nur Calls ohne zuordenbares Ziel.
+ * Tagesansicht: ein Call je Eintrag. Monatsansicht: vorab gezählte Positionen mit `callCount`.
+ */
 function aggregateCallDurationKpis(calls) {
     const targetsByKey = new Map();
     const restByResult = new Map();
+    const failures = emptyFailures();
     let totalDurationSeconds = 0;
+    let totalCallCount = 0;
     let restDurationSeconds = 0;
     let restCallCount = 0;
 
     calls.forEach(call => {
         const durationSeconds = Math.max(0, toFiniteNumber(call.totalDurationSeconds, 0));
+        const callCount = Math.max(0, toFiniteNumber(call.callCount, 1));
         totalDurationSeconds += durationSeconds;
-        if (!call.isConnected) {
-            const resultLabel = getKpiResultLabel(call);
+        totalCallCount += callCount;
+        const failed = !call.isConnected;
+        const resultLabel = getKpiResultLabel(call);
+        if (failed) {
+            addFailure(failures, resultLabel, callCount, durationSeconds);
+        }
+        if (failed && !hasAssignableTarget(call)) {
             const targetLabel = getKpiTargetLabel(call);
             const resultKey = `${normalizeValue(resultLabel)}\u0000${normalizeValue(targetLabel)}`;
             const result = restByResult.get(resultKey) || {
@@ -283,10 +327,10 @@ function aggregateCallDurationKpis(calls) {
                 callCount: 0,
             };
             result.durationSeconds += durationSeconds;
-            result.callCount += 1;
+            result.callCount += callCount;
             restByResult.set(resultKey, result);
             restDurationSeconds += durationSeconds;
-            restCallCount += 1;
+            restCallCount += callCount;
             return;
         }
 
@@ -302,6 +346,7 @@ function aggregateCallDurationKpis(calls) {
             durationSeconds: 0,
             callCount: 0,
             isInternalDnis: internalDnis,
+            failures: emptyFailures(),
             detailItems: new Map(),
         };
         const targetCode = String(call.finalTarget ?? "").trim() || "Unbekanntes Ziel";
@@ -309,29 +354,38 @@ function aggregateCallDurationKpis(calls) {
         const detailSecondaryLabel = internalDnis ? targetCode : null;
         const detailKey = `${detailLabel}\u0000${detailSecondaryLabel || ""}`;
         target.durationSeconds += durationSeconds;
-        target.callCount += 1;
+        target.callCount += callCount;
         const detailItem = target.detailItems.get(detailKey) || {
             label: detailLabel,
             secondaryLabel: detailSecondaryLabel,
             durationSeconds: 0,
             callCount: 0,
+            failures: emptyFailures(),
         };
         detailItem.durationSeconds += durationSeconds;
-        detailItem.callCount += 1;
+        detailItem.callCount += callCount;
+        if (failed) {
+            addFailure(target.failures, resultLabel, callCount, durationSeconds);
+            addFailure(detailItem.failures, resultLabel, callCount, durationSeconds);
+        }
         target.detailItems.set(detailKey, detailItem);
         targetsByKey.set(targetKey, target);
     });
 
+    const byDuration = (left, right) => right.durationSeconds - left.durationSeconds || left.label.localeCompare(right.label, "de");
     return {
         totalDurationSeconds,
-        totalCallCount: calls.length,
+        totalCallCount,
+        failures: finalizeFailures(failures),
         targets: Array.from(targetsByKey.values())
             .map(target => ({
                 ...target,
+                failures: finalizeFailures(target.failures),
                 detailItems: Array.from(target.detailItems.values())
-                    .sort((left, right) => right.durationSeconds - left.durationSeconds || left.label.localeCompare(right.label, "de")),
+                    .map(item => ({ ...item, failures: finalizeFailures(item.failures) }))
+                    .sort(byDuration),
             }))
-            .sort((left, right) => right.durationSeconds - left.durationSeconds || left.label.localeCompare(right.label, "de")),
+            .sort(byDuration),
         rest: {
             key: "rest",
             durationSeconds: restDurationSeconds,
@@ -386,7 +440,7 @@ function renderKpiDetails(kpis) {
                         <span>${escapeHtml(item.label)}</span>
                         ${item.secondaryLabel ? `<span class="ivr-call-kpi-detail-secondary">${escapeHtml(item.secondaryLabel)}</span>` : ""}
                     </span>
-                    <span class="ivr-call-kpi-detail-num" data-label="Calls">${escapeHtml(String(item.callCount))}</span>
+                    <span class="ivr-call-kpi-detail-num" data-label="Calls">${escapeHtml(String(item.callCount))}${item.failures?.callCount ? ` ${failureNote(item.failures, String(item.failures.callCount))}` : ""}</span>
                     <span class="ivr-call-kpi-detail-num ivr-call-kpi-detail-avg" data-label="Ø Zeit">${escapeHtml(formatDuration(averageDurationSeconds(item.durationSeconds, item.callCount)))}</span>
                     <strong class="ivr-call-kpi-detail-num" data-label="IVR-Zeit">${escapeHtml(formatDuration(item.durationSeconds))}</strong>
                 </li>
@@ -394,11 +448,27 @@ function renderKpiDetails(kpis) {
         </ul>`;
 }
 
-function kpiCard({ key, label, durationSeconds, callCount = 0, active = false, clickable = false }) {
+function failureTitle(failures, formatSeconds = formatDuration) {
+    return [
+        `davon nicht verbunden: ${pluralize(failures.callCount, "Call", "Calls")} · ${formatSeconds(failures.durationSeconds)}`,
+        ...failures.results.map(result =>
+            `${result.label}: ${result.callCount.toLocaleString("de-DE")} · ${formatSeconds(result.durationSeconds)}`),
+    ].join("\n");
+}
+
+/** Rote Markierung der angerechneten nicht verbundenen Calls; Aufschlüsselung nach Ergebnis im Tooltip. */
+function failureNote(failures, value, formatSeconds = formatDuration) {
+    if (!failures || !failures.callCount) {
+        return "";
+    }
+    return `<span class="ivr-fail-note" title="${escapeHtml(failureTitle(failures, formatSeconds))}"><span aria-hidden="true">!</span> ${escapeHtml(value)}<span class="sr-only"> nicht verbunden</span></span>`;
+}
+
+function kpiCard({ key, label, durationSeconds, callCount = 0, failures = null, active = false, clickable = false }) {
     const content = `
         <span class="ivr-call-kpi-value">${escapeHtml(formatDuration(durationSeconds))}</span>
         <span class="ivr-call-kpi-label">${escapeHtml(label)}</span>
-        <span class="ivr-call-kpi-meta">${escapeHtml(String(callCount))} ${callCount === 1 ? "Call" : "Calls"} · Ø ${escapeHtml(formatDuration(averageDurationSeconds(durationSeconds, callCount)))}</span>`;
+        <span class="ivr-call-kpi-meta">${escapeHtml(String(callCount))} ${callCount === 1 ? "Call" : "Calls"} · Ø ${escapeHtml(formatDuration(averageDurationSeconds(durationSeconds, callCount)))}${failures?.callCount ? ` ${failureNote(failures, String(failures.callCount))}` : ""}</span>`;
     if (!clickable) {
         return `<div class="ivr-call-kpi is-total" title="${escapeHtml(label)}">${content}</div>`;
     }
@@ -415,6 +485,7 @@ function buildKpiCardModels(kpis) {
         label: "Gesamt IVR-Zeit",
         durationSeconds: kpis.totalDurationSeconds,
         callCount: kpis.totalCallCount,
+        failures: kpis.failures,
         clickable: false,
     }];
     cards.push(...kpis.targets.map(target => ({
@@ -680,6 +751,13 @@ function pluralize(count, singular, plural) {
     return `${count.toLocaleString("de-DE")} ${count === 1 ? singular : plural}`;
 }
 
+/** Zentraler Ladebalken (ui.css) im Statusbereich; nur einmal eingesetzt, sonst begänne die Füllung von vorn. */
+function showLoadingBar(container, label) {
+    if (!container.querySelector(".ui-loading-bar")) {
+        container.innerHTML = `<div class="ui-loading-bar" role="progressbar" aria-label="${escapeHtml(label)}"></div>`;
+    }
+}
+
 function updateStatus(filteredCalls) {
     if (!ivrCallDom.status) {
         return;
@@ -772,18 +850,26 @@ const IVR_CALL_CSV_COLUMNS = [
     ["Beendigungsrichtung", (_call, section) => section?.terminationDirection],
 ];
 
+/** CSV für Excel: BOM, Semikolon, CRLF; erste Zeile sind die Spaltennamen. */
+function toCsv(rows) {
+    return `\ufeff${rows.map(row => row.map(escapeCsvValue).join(";")).join("\r\n")}\r\n`;
+}
+
+function downloadCsvFile(filename, text) {
+    const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
 function buildCsv(calls) {
-    const header = IVR_CALL_CSV_COLUMNS.map(([label]) => escapeCsvValue(label)).join(";");
-    const rows = [];
-    calls.forEach(call => {
-        const sections = call.sections.length ? call.sections : [null];
-        sections.forEach(section => {
-            rows.push(IVR_CALL_CSV_COLUMNS
-                .map(([, getter]) => escapeCsvValue(getter(call, section)))
-                .join(";"));
-        });
-    });
-    return `\ufeff${[header, ...rows].join("\r\n")}\r\n`;
+    const rows = calls.flatMap(call => (call.sections.length ? call.sections : [null])
+        .map(section => IVR_CALL_CSV_COLUMNS.map(([, getter]) => getter(call, section))));
+    return toCsv([IVR_CALL_CSV_COLUMNS.map(([label]) => label), ...rows]);
 }
 
 function downloadCsv() {
@@ -791,15 +877,13 @@ function downloadCsv() {
     if (ivrCallState.loading || ivrCallState.error || !calls.length) {
         return;
     }
-    const blob = new Blob([buildCsv(calls)], { type: "text/csv;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `ivr-call-details-${ivrCallState.day || "export"}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 0);
+    downloadCsvFile(`ivr-call-details-${ivrCallState.day || "export"}.csv`, buildCsv(calls));
+}
+
+/** Fehlertext einer SOFA-API-Antwort: `detail` als Text (SD-API) oder `error` (SOFA); Listen (FastAPI) generisch. */
+function apiErrorMessage(data, fallback) {
+    const detail = typeof data.detail === "string" ? data.detail : data.detail?.message;
+    return detail || data.error || fallback;
 }
 
 function storeDayInCache(day, entry) {
@@ -827,8 +911,7 @@ const ivrCallApi = {
         const response = await fetch(`/api/reporting/ivr/call-details?day=${encodeURIComponent(day)}`);
         const data = await response.json().catch(() => ({}));
         if (!response.ok) {
-            const detail = typeof data.detail === "string" ? data.detail : data.detail?.message;
-            throw new Error(detail || data.error || `Call-Detailreport konnte nicht geladen werden (${response.status})`);
+            throw new Error(apiErrorMessage(data, `Call-Detailreport konnte nicht geladen werden (${response.status})`));
         }
         return data;
     },
@@ -1033,8 +1116,15 @@ function bindEvents() {
 }
 
 function initializeIvrCallDetails() {
+    if (!document.getElementById("ivrCallTableBody")) {
+        return;
+    }
     cacheDom();
     loadPersistedDay();
+    const requestedDay = new URLSearchParams(window.location.search).get("day");
+    if (isValidDayKey(requestedDay)) {
+        ivrCallState.day = requestedDay;
+    }
     const yesterday = getYesterdayDayKey();
     if (!isValidDayKey(ivrCallState.day) || ivrCallState.day > yesterday) {
         ivrCallState.day = yesterday;
@@ -1049,7 +1139,11 @@ if (typeof document !== "undefined") {
 
 if (typeof module !== "undefined" && module.exports) {
     module.exports = {
+        averageDurationSeconds,
+        failureTitle,
+        hasAssignableTarget,
         buildCsv,
+        toCsv,
         buildKpiCardModels,
         callMatchesSearch,
         escapeCsvValue,
