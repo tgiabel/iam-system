@@ -684,7 +684,7 @@ function renderTable(calls, startIndex) {
         return;
     }
     if (ivrCallState.loading) {
-        renderStateRow("IVR-Calls werden geladen …");
+        renderStateRow("");
         return;
     }
     if (ivrCallState.error) {
@@ -766,6 +766,10 @@ function updateStatus(filteredCalls) {
     ivrCallDom.count.textContent = pluralize(filteredCalls.length, "Call", "Calls");
     ivrCallDom.sectionCount.textContent = pluralize(sectionCount, "Abschnitt", "Abschnitte");
     ivrCallDom.status.classList.toggle("is-error", Boolean(ivrCallState.error));
+    if (ivrCallState.loading) {
+        showLoadingBar(ivrCallDom.status, "Call-Daten werden geladen");
+        return;
+    }
     if (ivrCallState.error) {
         ivrCallDom.status.textContent = ivrCallState.error;
         return;
