@@ -21,6 +21,34 @@
   "trailers_required_after": "6dfc175ed63e666f0f6fb2e63f32405ccaa150c0",
   "releases": [
     {
+      "version": "1.8.0",
+      "date": "2026-12-07",
+      "scopes": [
+        "computers"
+      ],
+      "requires": [],
+      "notes": [
+        {
+          "scope": "computers",
+          "text": "Hardwarebestand mit Geräte- und Modellpflege, Mengenbuchungen und nachvollziehbarem Verlauf verwalten."
+        }
+      ],
+      "changes": [
+        {
+          "version": "1.8.0",
+          "commit": "7fb8668a4e05",
+          "date": "2026-12-07",
+          "scopes": [
+            "computers"
+          ],
+          "notes": [
+            "Hardwarebestand mit Geräte- und Modellpflege, Mengenbuchungen und nachvollziehbarem Verlauf verwalten."
+          ],
+          "subject": "feat(computers): integrate hardware inventory management"
+        }
+      ]
+    },
+    {
       "version": "1.7.34",
       "date": "2026-12-07",
       "scopes": [
