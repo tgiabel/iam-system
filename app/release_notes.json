@@ -21,6 +21,62 @@
   "trailers_required_after": "6dfc175ed63e666f0f6fb2e63f32405ccaa150c0",
   "releases": [
     {
+      "version": "1.7.34",
+      "date": "2026-12-07",
+      "scopes": [
+        "reports"
+      ],
+      "requires": [
+        "sd-api >= 3.13.1"
+      ],
+      "notes": [
+        {
+          "scope": "reports",
+          "text": "IVR-Call-Detailreport: neue Monatsansicht mit Summen je Ziel und CSV-Export; nicht verbundene Calls zählen beim Ziel mit."
+        },
+        {
+          "scope": "reports",
+          "text": "IVR-Call-Detailreport: Ein Ladebalken zeigt den Fortschritt, während Tag oder Monat geladen werden."
+        }
+      ],
+      "changes": [
+        {
+          "version": "1.7.34",
+          "commit": "2a62010b54ee",
+          "date": "2026-12-07",
+          "scopes": [
+            "reports"
+          ],
+          "notes": [],
+          "subject": "chore(reports): require sd-api 3.13.1 for IVR month view"
+        },
+        {
+          "version": "1.7.33",
+          "commit": "cdf0152da3fd",
+          "date": "2026-12-07",
+          "scopes": [
+            "reports"
+          ],
+          "notes": [
+            "IVR-Call-Detailreport: Ein Ladebalken zeigt den Fortschritt, während ein Tag geladen wird."
+          ],
+          "subject": "feat(reports): loading bar in IVR call details day view"
+        },
+        {
+          "version": "1.7.32",
+          "commit": "6859e7e8cfa6",
+          "date": "2026-12-07",
+          "scopes": [
+            "reports"
+          ],
+          "notes": [
+            "IVR-Call-Detailreport: neue Monatsansicht mit Summen je Ziel und CSV-Export; nicht verbundene Calls zählen beim Ziel mit."
+          ],
+          "subject": "feat(reports): IVR call details month view"
+        }
+      ]
+    },
+    {
       "version": "1.7.31",
       "date": "2026-12-02",
       "scopes": [
